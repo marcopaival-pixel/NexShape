@@ -89,8 +89,7 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
-        },
-        "cafile": "cacert.pem"
+        }
     },
     "minimum-stability": "stable",
     "prefer-stable": true
