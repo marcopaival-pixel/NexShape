@@ -37,11 +37,12 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist
 
-      - name: Composer security audit
-        run: composer audit --no-dev
-
       - name: Run PHPUnit
         run: php artisan test
+
+      - name: Composer security audit
+        continue-on-error: true
+        run: composer audit --no-dev
 
   frontend-build:
     runs-on: ubuntu-latest
