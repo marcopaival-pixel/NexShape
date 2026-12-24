@@ -1,10 +1,33 @@
-# Plano de testes manual — v1.8.1
+# Plano de testes manual — v1.8.2
 
 Executar num **build release** (AAB/APK release) contra **backend HTTPS** de staging ou produção.
 
 **Testadores:** 1 conta **aluno** + 1 conta **profissional** (ideal: 1 conta com ambos os roles).
 
 Registar: dispositivo, Android version, data, resultado (OK / FALHA + notas).
+
+**Matriz de status:** `docs/STATUS_ALUNO_2026-10-01.md`
+
+---
+
+## Roadmap de homologação (Aluno)
+
+| Fase | Escopo | Status | Bloqueia QA agora? |
+|------|--------|--------|-------------------|
+| **Fase 0** | Config externa: Mercado Pago, OpenAI, Google OAuth, SMTP | **Postergada** (fazer antes do go-live comercial) | **Não** — só impede testes de pagamento real, IA E2E, login Google e e-mail |
+| **Fase 1** | Paridade Android (créditos IA, suplementos, grupos, reações, PDF, hidratação avançada, reset in-app, portal paciente) | **Implementada** — validar § A7 | **Não** — executar QA manual |
+| **Fase 2+** | Shopping, gráficos progressão, health metrics, etc. | Pendente | Não |
+
+### Homologável agora (sem Fase 0)
+
+Treino, nutrição manual, Open Food Facts, hidratação (incl. settings/relatórios), suplementos, grupos, comunidade (posts + reações), documentos, PDF avaliação, portal paciente, plano Free, descanso ativo, perfil, reset via deep link `nexshape://reset-password?token=...&email=...`.
+
+### Adiar até Fase 0
+
+- A5.3 checkout Premium pago (Mercado Pago)
+- A6.2 chat com resposta IA real (OpenAI)
+- Login Google
+- E-mail de verificação / reset só por link SMTP (reset in-app § A7.8 cobre API)
 
 ---
 
@@ -67,7 +90,22 @@ Registar: dispositivo, Android version, data, resultado (OK / FALHA + notas).
 | Passo | Acção | Esperado |
 |-------|--------|----------|
 | 1 | Nutrição → dia actual | Carrega ou vazio |
-| 2 | Chat → enviar mensagem | Resposta ou histórico |
+| 2 | Chat → enviar mensagem | Resposta ou histórico *(resposta IA real: Fase 0)* |
+
+### A7 — Fase 1 Android (paridade 2026-10-02)
+
+Conta sugerida: `aluno.completo@test.nexshape` (senha `Teste@123`). Paciente híbrido: `aluno.paciente@test.nexshape`.
+
+| # | Passo | Acção | Esperado | OK |
+|---|-------|--------|----------|-----|
+| A7.1 | Créditos IA | Perfil → secção Créditos de IA | Saldo + pacotes listados; Comprar abre browser *(pagamento: Fase 0)* | ☐ |
+| A7.2 | Suplementos | Home → Suplementos | Lista protocolos; Tomado atualiza | ☐ |
+| A7.3 | Grupos | Home → Grupos de comunicação | Lista grupos aprovados | ☐ |
+| A7.4 | Reações | Comunidade → post → emoji | Contador reacções actualiza | ☐ |
+| A7.5 | PDF avaliação | Home → Avaliações e Exames → PDF | Ficheiro em Downloads | ☐ |
+| A7.6 | Hidratação avançada | Home → Hidratação → Configurações + Relatório | Meta salva; barras 7/14/30d | ☐ |
+| A7.7 | Portal paciente | Login `aluno.paciente` → contexto → Agenda / Documentos | `PacienteAgendaScreen` e documentos carregam | ☐ |
+| A7.8 | Reset in-app | Deep link `nexshape://reset-password?token=...&email=...` | Dialog nova senha; login com senha nova | ☐ |
 
 ---
 
@@ -127,11 +165,14 @@ Registar: dispositivo, Android version, data, resultado (OK / FALHA + notas).
 
 ## Critério de saída (go / no-go internal testing)
 
-**GO** se:
+**GO (homologação interna, sem Fase 0)** se:
 
-- A1, A2, A3, B1, B2, B3 passam sem falha crítica
+- A1, A2, A3, A7 passam sem falha crítica
+- B1, B2, B3 passam sem falha crítica
 - Zero crash em fluxos principais
 - Login release HTTPS OK
+
+**GO comercial** adicionalmente exige Fase 0 (MP, OpenAI, OAuth, SMTP) — ver `docs/STATUS_ALUNO_2026-10-01.md`.
 
 **NO-GO** se:
 

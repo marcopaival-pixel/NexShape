@@ -137,6 +137,7 @@ fun ProfileScreen(
 
             if (showSubscription) {
                 item { SubscriptionSection(isPremium = profile?.isPremium == true) }
+                item { AiCreditsSection() }
             }
 
             profile?.let { currentProfile ->

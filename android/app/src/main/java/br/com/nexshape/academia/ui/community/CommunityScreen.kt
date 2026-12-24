@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -115,6 +116,13 @@ fun CommunityScreen(modifier: Modifier = Modifier) {
                         post = post,
                         comment = commentByPost[post.id].orEmpty(),
                         onCommentChange = { commentByPost = commentByPost + (post.id to it.take(500)) },
+                        onReact = { emoji ->
+                            scope.launch {
+                                repository.react("post", post.id, emoji)
+                                    .onSuccess { load() }
+                                    .onFailure { error = friendlyError(it) }
+                            }
+                        },
                         onSendComment = {
                             val text = commentByPost[post.id].orEmpty().trim()
                             if (text.isBlank()) return@CommunityPostCard
@@ -135,10 +143,13 @@ fun CommunityScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private val reactionEmojis = listOf("👍", "🔥", "💪", "👏")
+
 private fun CommunityPostCard(
     post: CommunityPostDto,
     comment: String,
     onCommentChange: (String) -> Unit,
+    onReact: (String) -> Unit,
     onSendComment: () -> Unit,
 ) {
     NexCard {
@@ -148,6 +159,15 @@ private fun CommunityPostCard(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 10.dp)) {
             Text("${post.reactionsCount} reacoes", color = NexMuted)
             Text("${post.commentsCount} comentarios", color = NexMuted)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            reactionEmojis.forEach { emoji ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onReact(emoji) },
+                    label = { Text(emoji) },
+                )
+            }
         }
         post.comments.take(3).forEach { item ->
             Column(modifier = Modifier.padding(top = 8.dp)) {

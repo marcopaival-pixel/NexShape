@@ -29,6 +29,9 @@ interface NexShapeApi {
     @POST("auth/forgot-password")
     suspend fun forgotPassword(@Body body: ForgotPasswordRequest): MessageResponse
 
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body body: ResetPasswordRequest): MessageResponse
+
     @POST("onboarding/profile")
     suspend fun completeOnboarding(@Body body: OnboardingProfileRequest): ApiSuccessResponse<OnboardingProfileResponse>
 
@@ -183,6 +186,12 @@ interface NexShapeApi {
     @DELETE("hydration/entries/{id}")
     suspend fun deleteHydrationEntry(@Path("id") id: Int): ApiSuccessResponse<Map<String, Any?>>
 
+    @POST("hydration/settings")
+    suspend fun updateHydrationSettings(@Body body: HydrationSettingsRequest): ApiSuccessResponse<HydrationSettingsData>
+
+    @GET("hydration/reports")
+    suspend fun hydrationReports(@Query("days") days: Int = 7): ApiSuccessResponse<HydrationReportsData>
+
     @GET("chat/history")
     suspend fun chatHistory(@Query("limit") limit: Int = 50): ApiSuccessResponse<ChatHistoryData>
 
@@ -191,6 +200,18 @@ interface NexShapeApi {
 
     @GET("ai/credits")
     suspend fun aiCredits(): ApiSuccessResponse<AiCreditBalanceDto>
+
+    @GET("ai/credits/packages")
+    suspend fun aiCreditPackages(): ApiSuccessResponse<List<AiCreditPackageDto>>
+
+    @POST("ai/credits/checkout")
+    suspend fun aiCreditCheckout(@Body body: AiCreditCheckoutRequest): ApiSuccessResponse<AiCreditCheckoutData>
+
+    @GET("food/search")
+    suspend fun searchFood(@Query("q") query: String): FoodSearchResponse
+
+    @GET("food/product/{code}")
+    suspend fun foodProduct(@Path("code") code: String): FoodProductResponse
 
     @POST("exercise-logs/sync")
     suspend fun syncExercise(@Body body: ExerciseSyncRequest): ApiSuccessResponse<ExerciseSyncData>
@@ -227,6 +248,9 @@ interface NexShapeApi {
 
     @GET("assessments/summary")
     suspend fun assessmentSummary(): ApiSuccessResponse<AssessmentSummaryDto>
+
+    @GET("student/assessments/{id}/pdf")
+    suspend fun downloadAssessmentPdf(@Path("id") id: Int): okhttp3.ResponseBody
 
     @POST("assessments")
     suspend fun createAssessment(@Body body: CreateAssessmentRequest): ApiSuccessResponse<BodyAssessmentDto>
@@ -507,6 +531,22 @@ interface NexShapeApi {
         @Path("id") id: Int,
         @Body body: CreateCommunityCommentRequest,
     ): ApiSuccessResponse<CommunityCommentCreatedData>
+
+    @POST("community/react/{type}/{id}")
+    suspend fun reactCommunity(
+        @Path("type") type: String,
+        @Path("id") id: Int,
+        @Body body: CommunityReactRequest,
+    ): ApiSuccessResponse<CommunityReactData>
+
+    @GET("student/supplements")
+    suspend fun supplements(): ApiSuccessResponse<SupplementsData>
+
+    @POST("student/supplements/{id}/log")
+    suspend fun logSupplement(@Path("id") id: Int): ApiSuccessResponse<SupplementLogData>
+
+    @GET("student/communication-groups")
+    suspend fun communicationGroups(): ApiSuccessResponse<CommunicationGroupsData>
 
     @GET("messages/conversations")
     suspend fun conversations(): ApiSuccessResponse<ConversationsData>

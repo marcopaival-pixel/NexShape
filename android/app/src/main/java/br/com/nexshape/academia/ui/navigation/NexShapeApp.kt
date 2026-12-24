@@ -68,6 +68,7 @@ import kotlinx.coroutines.withContext
 import br.com.nexshape.academia.ui.agenda.AgendaScreen
 import br.com.nexshape.academia.ui.chat.ChatScreen
 import br.com.nexshape.academia.ui.clinical.ClinicalConductScreen
+import br.com.nexshape.academia.ui.community.CommunicationGroupsScreen
 import br.com.nexshape.academia.ui.community.CommunityScreen
 import br.com.nexshape.academia.ui.evolution.EvolutionScreen
 import br.com.nexshape.academia.ui.health.ExamsMeasuresScreen
@@ -79,7 +80,9 @@ import br.com.nexshape.academia.ui.login.ProfileCardData
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import br.com.nexshape.academia.ui.nutrition.HydrationScreen
 import br.com.nexshape.academia.ui.nutrition.NutritionScreen
+import br.com.nexshape.academia.ui.nutrition.SupplementsScreen
 import br.com.nexshape.academia.ui.notifications.NotificationsScreen
 import br.com.nexshape.academia.ui.professionals.ProfessionalsScreen
 import br.com.nexshape.academia.ui.profile.ProfileScreen
@@ -114,6 +117,8 @@ private enum class StudentTab(val label: String) {
     Notifications("Notificacoes"),
     FitnessStore("Shopping"),
     Hydration("Hidratação"),
+    Supplements("Suplementos"),
+    CommunicationGroups("Grupos"),
 }
 
 private enum class ProTab(val label: String) {
@@ -541,6 +546,8 @@ private fun StudentShell(
                                     StudentTab.Notifications -> Icons.Default.Notifications
                                     StudentTab.FitnessStore -> Icons.Default.LocalMall
                                     StudentTab.Hydration -> Icons.Default.WaterDrop
+                                    StudentTab.Supplements -> Icons.Default.Restaurant
+                                    StudentTab.CommunicationGroups -> Icons.Default.Group
                                 },
                                 contentDescription = tab.label,
                             )
@@ -572,6 +579,8 @@ private fun StudentShell(
                 onOpenNotifications = { selectedTab = StudentTab.Notifications },
                 onOpenFitnessStore = { selectedTab = StudentTab.FitnessStore },
                 onOpenHydration = { selectedTab = StudentTab.Hydration },
+                onOpenSupplements = { selectedTab = StudentTab.Supplements },
+                onOpenCommunicationGroups = { selectedTab = StudentTab.CommunicationGroups },
             )
             StudentTab.Training -> TrainingScreen(
                 modifier = Modifier.padding(padding),
@@ -599,7 +608,9 @@ private fun StudentShell(
             StudentTab.ExamsMeasures -> ExamsMeasuresScreen(modifier = Modifier.padding(padding))
             StudentTab.Notifications -> NotificationsScreen(modifier = Modifier.padding(padding))
             StudentTab.FitnessStore -> FitnessStoreScreen(modifier = Modifier.padding(padding))
-            StudentTab.Hydration -> br.com.nexshape.academia.ui.nutrition.HydrationScreen(modifier = Modifier.padding(padding))
+            StudentTab.Hydration -> HydrationScreen(modifier = Modifier.padding(padding))
+            StudentTab.Supplements -> SupplementsScreen(modifier = Modifier.padding(padding))
+            StudentTab.CommunicationGroups -> CommunicationGroupsScreen(modifier = Modifier.padding(padding))
         }
     }
 

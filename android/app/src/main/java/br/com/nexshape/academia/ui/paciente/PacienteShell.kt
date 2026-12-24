@@ -98,8 +98,14 @@ fun PacienteShell(
                     modifier = Modifier.padding(padding),
                     authRepository = authRepository,
                     onOpenEvolution = { selectedTab = PacienteTab.Evolution },
-                    onOpenAgenda = { selectedTab = PacienteTab.Acompanhamento }, // Agenda provisoriamente no Acompanhamento
-                    onOpenDocuments = { selectedTab = PacienteTab.Acompanhamento }
+                    onOpenAgenda = {
+                        selectedTab = PacienteTab.Acompanhamento
+                        acompanhamentoRoute = "agenda"
+                    },
+                    onOpenDocuments = {
+                        selectedTab = PacienteTab.Acompanhamento
+                        acompanhamentoRoute = "documentos_paciente"
+                    },
                 )
             }
             PacienteTab.Evolution -> {
@@ -109,6 +115,12 @@ fun PacienteShell(
             }
             PacienteTab.Acompanhamento -> {
                 when (acompanhamentoRoute) {
+                    "agenda" -> br.com.nexshape.academia.ui.paciente.agenda.PacienteAgendaScreen(
+                        modifier = Modifier.padding(padding),
+                    )
+                    "documentos_paciente" -> br.com.nexshape.academia.ui.paciente.documentos.PacienteDocumentosScreen(
+                        modifier = Modifier.padding(padding),
+                    )
                     "avaliacoes" -> br.com.nexshape.academia.ui.health.ExamsMeasuresScreen(
                         modifier = Modifier.padding(padding)
                     )

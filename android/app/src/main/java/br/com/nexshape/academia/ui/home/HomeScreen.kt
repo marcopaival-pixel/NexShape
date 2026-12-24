@@ -87,6 +87,8 @@ fun HomeScreen(
     onOpenNotifications: () -> Unit,
     onOpenFitnessStore: () -> Unit,
     onOpenHydration: () -> Unit,
+    onOpenSupplements: () -> Unit = {},
+    onOpenCommunicationGroups: () -> Unit = {},
 ) {
     var profile by remember { mutableStateOf<ProfileDto?>(null) }
     var summary by remember { mutableStateOf(HomeSummary()) }
@@ -156,6 +158,8 @@ fun HomeScreen(
                 onOpenNotifications = { onOpenNotifications() },
                 onOpenFitnessStore = { onOpenFitnessStore() },
                 onOpenHydration = { onOpenHydration() },
+                onOpenSupplements = { onOpenSupplements() },
+                onOpenCommunicationGroups = { onOpenCommunicationGroups() },
             )
             error != null -> Text(
                 text = error!!,
@@ -192,6 +196,8 @@ private fun HomeContent(
     onOpenNotifications: () -> Unit,
     onOpenFitnessStore: () -> Unit,
     onOpenHydration: () -> Unit,
+    onOpenSupplements: () -> Unit,
+    onOpenCommunicationGroups: () -> Unit,
 ) {
     val activeRole = remember { ApiClient.tokenStore().getActiveRole() }
     val isPatient = activeRole == "patient" || activeRole == "paciente"
@@ -393,6 +399,20 @@ private fun HomeContent(
                 icon = Icons.Filled.WaterDrop,
                 status = "Disponivel",
                 onClick = onOpenHydration,
+            )
+            ModuleCard(
+                title = "Suplementos",
+                description = "Smart Stacks e protocolos prescritos.",
+                icon = Icons.Filled.Restaurant,
+                status = "Disponivel",
+                onClick = onOpenSupplements,
+            )
+            ModuleCard(
+                title = "Grupos de comunicacao",
+                description = "Grupos da clinica e comunidade.",
+                icon = Icons.Filled.Groups,
+                status = "Disponivel",
+                onClick = onOpenCommunicationGroups,
             )
             ModuleCard(
                 title = "Ranking e trofeus",
