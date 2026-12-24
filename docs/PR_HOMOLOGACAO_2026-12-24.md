@@ -44,13 +44,25 @@ release: v1.0.0 go-live (shop, finance hub, SSO, segurança, Android)
 - [GO_LIVE_MATRIZ_PROGRESSO.md](./GO_LIVE_MATRIZ_PROGRESSO.md)
 ```
 
+## Repositório remoto canônico
+
+**GitHub:** [marcopaival-pixel/NexShape](https://github.com/marcopaival-pixel/NexShape)  
+Branch padrão no remoto hoje: `MAPL_0008` (não `main`).  
+Remote local: `NexShape` → `https://github.com/marcopaival-pixel/NexShape.git`  
+(`origin` ainda aponta para `ProjetoAcademia` — use `NexShape` para publicar go-live.)
+
 ## Comandos (conta com permissão no repositório)
 
 ```powershell
 cd C:\Projetos\NexShape
 
-# 1) Publicar release
-git push -u origin release/v1.0.0-go-live-2026-12-24
+# Publicar main mergeada no NexShape (escolha uma)
+git push NexShape main:main          # cria/atualiza branch main no NexShape
+# ou alinhar à branch padrão atual do repo:
+git push NexShape main:MAPL_0008
+
+# 1) Publicar release (opcional)
+git push -u NexShape release/v1.0.0-go-live-2026-12-24
 
 # 2) Criar/atualizar branch homologacao (base de deploy beta)
 git fetch origin
@@ -67,5 +79,5 @@ gh pr create --base homologacao --head release/v1.0.0-go-live-2026-12-24 `
 
 ## Erro conhecido (2026-12-24)
 
-Push com usuário `7maiv` retornou **403** em `marcopaival-pixel/ProjetoAcademia`.  
-Solução: autenticar com conta autorizada (`gh auth login`) ou SSH/credential do mantenedor.
+Push com usuário `7maiv` retornou **403** em `marcopaival-pixel/NexShape` e `ProjetoAcademia`.  
+Solução: `gh auth login` com conta **marcopaival-pixel** (ou colaborador com write), ou Connect GitHub no Cursor com acesso ao repo NexShape.

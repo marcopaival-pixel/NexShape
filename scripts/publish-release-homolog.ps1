@@ -11,13 +11,20 @@ php artisan test
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
 Pop-Location
 
-Write-Host "Push $release..."
-git push -u origin $release
+$remote = "NexShape"
+if (-not (git remote get-url $remote 2>$null)) {
+    Write-Error "Remote '$remote' nao configurado. Esperado: https://github.com/marcopaival-pixel/NexShape.git"
+}
 
-Write-Host "Atualizando branch homologacao (base deploy beta) a partir de origin/main..."
-git fetch origin
-git branch -f homologacao origin/main
-git push -u origin homologacao
+Write-Host "Push $release para $remote..."
+git push -u $remote $release
+
+Write-Host "Push main para $remote (go-live merge)..."
+git push $remote main:main
+
+Write-Host "Atualizando branch homologacao (base deploy beta) a partir de main local..."
+git branch -f homologacao main
+git push -u $remote homologacao:homologacao 2>$null
 
 $bodyFile = "docs/PR_HOMOLOGACAO_2026-12-24.md"
 if (-not (Test-Path $bodyFile)) {
