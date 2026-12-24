@@ -126,6 +126,13 @@
                     <a href="{{ route('register') }}" class="text-emerald-500 hover:text-emerald-400 font-semibold ml-1 transition-colors">Criar conta</a>
                 </p>
             </div>
+
+            <!-- Paiva Tech Credit -->
+            <div class="mt-8 text-center animate-fade-in-up" style="animation-delay: 0.4s">
+                <p class="text-zinc-500 text-[10px] uppercase font-bold tracking-widest opacity-50">
+                    NexShape é uma solução da <a href="http://localhost:3000/" target="_blank" class="hover:text-emerald-500 transition-colors underline">Paiva Tech</a>
+                </p>
+            </div>
         </div>
     </div>
 

@@ -82,6 +82,8 @@ Route::post('/theme', ThemeController::class)->name('theme');
 Route::get('/plano', \App\Http\Controllers\PlanoController::class)->name('plano');
 Route::get('/business', \App\Http\Controllers\BusinessLandingController::class)->name('business');
 
+require __DIR__.'/public_shop.php';
+
 // Fluxo de Checkout Modular
 Route::get('/checkout/{plan}', [\App\Http\Controllers\CheckoutController::class, 'index'])->name('checkout.index');
 Route::post('/checkout/process', [\App\Http\Controllers\CheckoutController::class, 'process'])->name('checkout.process');

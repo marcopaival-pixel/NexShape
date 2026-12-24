@@ -167,7 +167,9 @@
                 
                 <nav class="hidden md:flex items-center gap-10">
                     <a href="{{ route('home') }}#features" class="text-[10px] font-black text-zinc-500 hover:text-white uppercase tracking-[0.2em] transition-all">Recursos</a>
+                    <a href="{{ route('public-shop.index') }}" class="text-[10px] font-black text-zinc-500 hover:text-white uppercase tracking-[0.2em] transition-all">Loja</a>
                     <a href="{{ route('home') }}#pricing" class="text-[10px] font-black text-zinc-500 hover:text-white uppercase tracking-[0.2em] transition-all">Preços</a>
+                    <a href="{{ route('public-shop.cart.show') }}" class="text-[10px] font-black text-zinc-500 hover:text-white uppercase tracking-[0.2em] transition-all">Carrinho</a>
                     <div class="w-px h-6 bg-zinc-800 mx-2"></div>
                     <a href="{{ route('login') }}" class="text-[10px] font-black text-zinc-400 hover:text-emerald-500 uppercase tracking-[0.2em] transition-all">Autenticar</a>
                     <a href="{{ route('register') }}" class="px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl transition-all shadow-xl shadow-emerald-500/10 active:scale-95">
@@ -175,7 +177,13 @@
                     </a>
                 </nav>
 
-                <button class="md:hidden w-12 h-12 bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-zinc-400" id="menuToggle">
+                <nav class="md:hidden hidden flex-col gap-4 absolute top-24 left-0 right-0 bg-zinc-950 p-6 border-b border-zinc-800 z-[99]" id="mobileSiteNav">
+                    <a href="{{ route('public-shop.index') }}" class="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">Loja</a>
+                    <a href="{{ route('public-shop.cart.show') }}" class="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">Carrinho</a>
+                    <a href="{{ route('home') }}#pricing" class="text-[10px] font-black text-zinc-400 uppercase tracking-[0.2em]">Preços</a>
+                    <a href="{{ route('login') }}" class="text-[10px] font-black text-emerald-500 uppercase tracking-[0.2em]">Autenticar</a>
+                </nav>
+                <button class="md:hidden w-12 h-12 bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-zinc-400" id="menuToggle" aria-controls="mobileSiteNav" aria-expanded="false">
                     <i data-lucide="menu" class="w-6 h-6"></i>
                 </button>
             </div>
@@ -215,6 +223,7 @@
                     <h4 class="text-[10px] font-black text-white uppercase tracking-[0.3em] italic">Ecossistema</h4>
                     <ul class="space-y-4">
                         <li><a href="{{ route('home') }}#features" class="text-zinc-500 hover:text-white transition-all text-xs font-bold uppercase tracking-widest italic">Recursos</a></li>
+                        <li><a href="{{ route('public-shop.index') }}" class="text-zinc-500 hover:text-white transition-all text-xs font-bold uppercase tracking-widest italic">Loja</a></li>
                         <li><a href="{{ route('home') }}#pricing" class="text-zinc-500 hover:text-white transition-all text-xs font-bold uppercase tracking-widest italic">Planos</a></li>
                         <li><a href="{{ route('register') }}" class="text-zinc-500 hover:text-white transition-all text-xs font-bold uppercase tracking-widest italic">Criar Conta</a></li>
                     </ul>
@@ -318,20 +327,12 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const menuToggle = document.getElementById('menuToggle');
-            const siteNav = document.querySelector('header nav');
-            if (menuToggle && siteNav) {
+            const mobileSiteNav = document.getElementById('mobileSiteNav');
+            if (menuToggle && mobileSiteNav) {
                 menuToggle.addEventListener('click', () => {
-                    siteNav.classList.toggle('hidden');
-                    siteNav.classList.toggle('flex');
-                    siteNav.classList.toggle('flex-col');
-                    siteNav.classList.toggle('absolute');
-                    siteNav.classList.toggle('top-24');
-                    siteNav.classList.toggle('left-0');
-                    siteNav.classList.toggle('right-0');
-                    siteNav.classList.toggle('bg-zinc-950');
-                    siteNav.classList.toggle('p-6');
-                    siteNav.classList.toggle('border-b');
-                    siteNav.classList.toggle('border-zinc-800');
+                    const open = mobileSiteNav.classList.toggle('hidden');
+                    mobileSiteNav.classList.toggle('flex');
+                    menuToggle.setAttribute('aria-expanded', open ? 'false' : 'true');
                 });
             }
         });
@@ -376,6 +377,7 @@
         checkNotifications();
         @endif
     </script>
+    @if (! app()->environment('local'))
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
@@ -383,6 +385,15 @@
             });
         }
     </script>
+    @else
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then((registrations) => {
+                registrations.forEach((registration) => registration.unregister());
+            });
+        }
+    </script>
+    @endif
     <!-- Premium Upgrade Modal (Global) -->
     <div id="premiumModal" class="fixed inset-0 z-[9999] hidden items-center justify-center p-6 bg-zinc-950/40 backdrop-blur-md animate-fade-in" style="display: none;">
         <div class="bg-zinc-900/90 border border-white/10 w-full max-w-xl rounded-[3rem] p-1 shadow-[0_0_50px_-12px_rgba(16,185,129,0.2)] animate-fade-in-up relative overflow-hidden group">

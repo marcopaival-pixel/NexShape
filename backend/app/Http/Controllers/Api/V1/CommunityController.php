@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\CommunityComment;
 use App\Models\CommunityPost;
 use App\Services\CommunityService;
 use Illuminate\Http\JsonResponse;
@@ -54,6 +55,54 @@ class CommunityController extends Controller
                 'post' => $this->postPayload($post),
             ],
         ], 201);
+    }
+
+    public function react(Request $request, string $type, int $id): JsonResponse
+    {
+        $user = $request->user();
+        if ($user->hasRole('paciente') && ! $user->isAdministrator()) {
+            return response()->json(['message' => 'Acesso negado.'], 403);
+        }
+
+        $validated = $request->validate([
+            'emoji' => ['required', 'string', 'max:16'],
+        ]);
+
+        $reactable = match ($type) {
+            'post' => CommunityPost::findOrFail($id),
+            'comment' => CommunityComment::findOrFail($id),
+            default => abort(404),
+        };
+
+        $reaction = $reactable->reactions()
+            ->where('emoji', $validated['emoji'])
+            ->where('user_id', $user->id)
+            ->first();
+
+        if ($reaction) {
+            $reaction->delete();
+            $status = 'removed';
+        } else {
+            $reactable->reactions()->create([
+                'user_id' => $user->id,
+                'emoji' => $validated['emoji'],
+            ]);
+            $status = 'added';
+        }
+
+        $reactable->loadCount(['reactions']);
+
+        $payload = [
+            'status' => $status,
+            'reactions_count' => $reactable->reactions_count,
+        ];
+
+        if ($reactable instanceof CommunityPost) {
+            $reactable->loadCount(['comments']);
+            $payload['comments_count'] = $reactable->comments_count;
+        }
+
+        return response()->json(['data' => $payload]);
     }
 
     public function comment(Request $request, CommunityPost $post): JsonResponse

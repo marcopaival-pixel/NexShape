@@ -13,7 +13,11 @@ class DynamicConfigService
      */
     public static function apply(): void
     {
-        if (!Schema::hasTable('admin_settings')) {
+        try {
+            if (! Schema::hasTable('admin_settings')) {
+                return;
+            }
+        } catch (\Throwable) {
             return;
         }
 

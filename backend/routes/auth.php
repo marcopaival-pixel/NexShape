@@ -45,6 +45,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/cadastro/acompanhar', [RegistrationStatusController::class, 'search'])->name('registration.search');
 });
 
+// Portal Central SSO (HUB PaivaTech)
+Route::get('/auth/sso', [\App\Http\Controllers\Auth\PortalCentralSsoController::class, 'handle'])
+    ->middleware('throttle:30,1')
+    ->name('auth.portal-central.sso');
+
 // Google Callback (External)
 Route::get('/auth/google/callback', [\App\Http\Controllers\Auth\GoogleController::class, 'handleGoogleCallback'])->name('auth.google.callback');
 

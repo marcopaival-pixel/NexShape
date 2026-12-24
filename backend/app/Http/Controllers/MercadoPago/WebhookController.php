@@ -163,9 +163,18 @@ class WebhookController extends Controller
         }
 
         try {
-            $result = $mp->tryCreditPremium($payRes['payment']);
-            if (! $result['ok']) {
-                Log::info('[mp_webhook] payment '.$paymentId.': '.$result['message']);
+            $payment = $payRes['payment'];
+            $ref = (string) ($payment['external_reference'] ?? '');
+            if (str_starts_with($ref, 'shop_order:')) {
+                $result = app(\App\Services\PublicShop\ShopOrderPaymentService::class)->applyPaymentWebhook($payment);
+                if (! $result['ok']) {
+                    Log::info('[mp_webhook] shop '.$paymentId.': '.$result['message']);
+                }
+            } else {
+                $result = $mp->tryCreditPremium($payment);
+                if (! $result['ok']) {
+                    Log::info('[mp_webhook] payment '.$paymentId.': '.$result['message']);
+                }
             }
         } catch (\Throwable $e) {
             Log::error('[mp_webhook] payment exception: '.$e->getMessage());

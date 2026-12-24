@@ -59,9 +59,9 @@ class RegisterController extends Controller
 
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'tipo_acesso' => ['required', 'string', 'in:aluno,professional,manager,representative'],
-            'cpf' => ['required_unless:tipo_acesso,manager', 'nullable', 'string', 'size:11', new CpfValido()],
+            'cpf' => ['required_unless:tipo_acesso,manager', 'nullable', 'string', 'size:11', new CpfValido(), Rule::unique('users', 'cpf')],
             'cnpj' => ['required_if:tipo_acesso,manager', 'nullable', 'string', 'max:18'],
             'password' => [
                 'required',
@@ -108,28 +108,6 @@ class RegisterController extends Controller
             $profileName = $validated['tipo_acesso'];
             $role = \App\Models\Role::where('name', $profileName)->first();
             $freePlan = \App\Models\Plan::where('name', 'Free')->first();
-
-            // Regra 1 e 2: O sistema deve utilizar CPF como identificador único da pessoa.
-            $user = User::where('cpf', $validated['cpf'])->first();
-
-            // Fallback: se não achar por CPF, tenta por e-mail 
-            if (!$user) {
-                $user = User::where('email', $validated['email'])->first();
-            }
-
-            if ($user) {
-                // Vincular papel na tabela pivot (Many-to-Many)
-                if ($role) {
-                    $user->assignRole($role->name);
-                }
-                
-                // Atualizar CPF caso o usuário encontrado pelo e-mail não tivesse CPF
-                if (empty($user->cpf)) {
-                    $user->update(['cpf' => $validated['cpf']]);
-                }
-
-                return $user;
-            }
 
             $verificacaoAtiva = \App\Models\SystemSetting::isTrue('verificacao_email_ativa', true);
 

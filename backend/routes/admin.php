@@ -484,6 +484,23 @@ Route::prefix('admin')->group(function () {
             Route::delete('/{supplement}', [App\Http\Controllers\Admin\SupplementController::class, 'destroy'])->name('destroy');
         });
 
+        Route::prefix('shop')->name('admin.shop.')->group(function () {
+            Route::get('/products', [\App\Http\Controllers\Admin\ShopCatalogAdminController::class, 'index'])->name('products.index');
+            Route::get('/products/create', [\App\Http\Controllers\Admin\ShopCatalogAdminController::class, 'create'])->name('products.create');
+            Route::post('/products', [\App\Http\Controllers\Admin\ShopCatalogAdminController::class, 'store'])->name('products.store');
+            Route::get('/products/{shopProduct:id}/edit', [\App\Http\Controllers\Admin\ShopCatalogAdminController::class, 'edit'])->name('products.edit');
+            Route::put('/products/{shopProduct:id}', [\App\Http\Controllers\Admin\ShopCatalogAdminController::class, 'update'])->name('products.update');
+            Route::post('/products/{shopProduct:id}/variants', [\App\Http\Controllers\Admin\ShopProductVariantController::class, 'store'])->name('variants.store');
+            Route::put('/variants/{shopProductVariant}', [\App\Http\Controllers\Admin\ShopProductVariantController::class, 'update'])->name('variants.update');
+            Route::post('/variants/{shopProductVariant}/toggle', [\App\Http\Controllers\Admin\ShopProductVariantController::class, 'toggle'])->name('variants.toggle');
+            Route::get('/orders', [\App\Http\Controllers\Admin\ShopOrderAdminController::class, 'index'])->name('orders.index');
+            Route::get('/orders/{shopOrder}', [\App\Http\Controllers\Admin\ShopOrderAdminController::class, 'show'])->name('orders.show');
+            Route::put('/orders/{shopOrder}', [\App\Http\Controllers\Admin\ShopOrderAdminController::class, 'update'])->name('orders.update');
+            Route::get('/shipping', [\App\Http\Controllers\Admin\ShopShippingAdminController::class, 'index'])->name('shipping.index');
+            Route::post('/shipping', [\App\Http\Controllers\Admin\ShopShippingAdminController::class, 'store'])->name('shipping.store');
+            Route::put('/shipping/{shopShippingMethod}', [\App\Http\Controllers\Admin\ShopShippingAdminController::class, 'update'])->name('shipping.update');
+        });
+
         // Gestão de Clínica (Para Gestores e Admin)
         Route::prefix('clinic')->name('admin.clinic.')->group(function () {
             Route::get('/settings', [\App\Http\Controllers\Clinic\ClinicManagementController::class, 'index'])->name('settings');
