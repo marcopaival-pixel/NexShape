@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use App\Http\Controllers\Api\V1\MobileAuthController;
 use App\Http\Controllers\Api\V1\AuthTokenController;
@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\BodyAnalysisController;
 use App\Http\Controllers\Api\V1\ChatController;
 use App\Http\Controllers\Api\V1\CommunityController;
 use App\Http\Controllers\Api\V1\EvolutionController;
+use App\Http\Controllers\Api\V1\FoodLookupController;
 use App\Http\Controllers\Api\V1\GamificationController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\HydrationController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\Api\V1\SupplementController;
 use App\Http\Controllers\Api\V1\CommunicationGroupController;
 use App\Http\Controllers\Api\V1\PaymentStatusController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\ShopController;
 use App\Http\Controllers\Api\V1\SubscriptionController;
 use App\Http\Controllers\Api\V1\TrainingLogController;
 use App\Http\Controllers\Api\V1\TrainingPlanController;
@@ -41,21 +43,36 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('/health', HealthController::class)->name('health');
 
+    Route::prefix('finance')->middleware(['finance.hub.readonly', 'finance.hub.read'])->name('finance.')->group(function () {
+        Route::get('/capabilities', \App\Http\Controllers\Api\V1\Finance\FinanceCapabilitiesController::class)->name('capabilities');
+        Route::get('/payments', [\App\Http\Controllers\Api\V1\Finance\FinancePaymentsController::class, 'index'])->name('payments.index');
+    });
+
     Route::post('/auth/token', [AuthTokenController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('auth.token');
 
-    Route::post('/auth/register', [MobileAuthController::class, 'register'])->name('auth.register');
-    Route::post('/auth/google', [MobileAuthController::class, 'google'])->name('auth.google');
-    Route::post('/auth/forgot-password', [MobileAuthController::class, 'forgotPassword'])->name('auth.forgot-password');
-    Route::post('/auth/reset-password', [MobileAuthController::class, 'resetPassword'])->name('auth.reset-password');
+    Route::post('/auth/register', [MobileAuthController::class, 'register'])
+        ->middleware('throttle:api-auth-register')
+        ->name('auth.register');
+    Route::post('/auth/google', [MobileAuthController::class, 'google'])
+        ->middleware('throttle:api-auth-google')
+        ->name('auth.google');
+    Route::post('/auth/forgot-password', [MobileAuthController::class, 'forgotPassword'])
+        ->middleware('throttle:api-auth-password')
+        ->name('auth.forgot-password');
+    Route::post('/auth/reset-password', [MobileAuthController::class, 'resetPassword'])
+        ->middleware('throttle:api-auth-password')
+        ->name('auth.reset-password');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [ProfileController::class, 'show'])->name('me');
         Route::patch('/me', [ProfileController::class, 'update'])->name('me.update');
         Route::post('/onboarding/profile', [\App\Http\Controllers\Api\V1\OnboardingController::class, 'storeProfile'])->name('onboarding.profile');
         Route::delete('/auth/token', [AuthTokenController::class, 'destroy'])->name('auth.token.revoke');
-        Route::post('/auth/token/refresh', [AuthTokenController::class, 'refresh'])->name('auth.token.refresh');
+        Route::post('/auth/token/refresh', [AuthTokenController::class, 'refresh'])
+            ->middleware('throttle:10,1')
+            ->name('auth.token.refresh');
 
         // Rotas de Sessão e Rascunhos
         Route::post('/session/ping', [SessionTimeoutController::class, 'ping'])->name('session.ping');
@@ -103,6 +120,15 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::get('/payments/status', PaymentStatusController::class)->name('payments.status');
         Route::get('/ai/credits', [AiCreditController::class, 'show'])->name('ai.credits.show');
+        Route::get('/ai/credits/packages', [AiCreditController::class, 'packages'])->name('ai.credits.packages');
+        Route::post('/ai/credits/checkout', [AiCreditController::class, 'checkout'])->name('ai.credits.checkout');
+
+        Route::get('/food/search', [FoodLookupController::class, 'search'])
+            ->middleware('throttle:openfoodfacts')
+            ->name('food.search');
+        Route::get('/food/product/{code}', [FoodLookupController::class, 'product'])
+            ->middleware('throttle:openfoodfacts')
+            ->name('food.product');
         Route::post('/devices', [MobileUtilityController::class, 'registerDevice'])->name('devices.store');
         Route::get('/notifications/unread-counts', [MobileUtilityController::class, 'notificationCounts'])->name('notifications.unread-counts');
         Route::post('/client-errors', [MobileUtilityController::class, 'clientError'])->name('client-errors.store');
@@ -125,6 +151,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/hydration/status', [HydrationController::class, 'status'])->name('hydration.status');
         Route::post('/hydration/entries', [HydrationController::class, 'store'])->name('hydration.entries.store');
         Route::delete('/hydration/entries/{entry}', [HydrationController::class, 'destroy'])->name('hydration.entries.destroy');
+        Route::post('/hydration/settings', [HydrationController::class, 'updateSettings'])->name('hydration.settings.update');
+        Route::get('/hydration/reports', [HydrationController::class, 'reports'])->name('hydration.reports.index');
 
         Route::get('/workout-sessions', [WorkoutSessionController::class, 'index'])->name('workout-sessions.index');
         Route::get('/workout-sessions/active', [WorkoutSessionController::class, 'active'])->name('workout-sessions.active');
@@ -154,6 +182,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/community/posts', [CommunityController::class, 'index'])->name('community.posts.index');
         Route::post('/community/posts', [CommunityController::class, 'store'])->name('community.posts.store');
         Route::post('/community/posts/{post}/comments', [CommunityController::class, 'comment'])->name('community.posts.comments.store');
+        Route::post('/community/react/{type}/{id}', [CommunityController::class, 'react'])->name('community.react');
 
         Route::get('/subscriptions/plans', [SubscriptionController::class, 'plans'])->name('subscriptions.plans');
         Route::post('/subscriptions/checkout', [SubscriptionController::class, 'checkout'])->name('subscriptions.checkout');
@@ -186,6 +215,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::get('/student/supplements', [SupplementController::class, 'index'])->name('student.supplements.index');
         Route::post('/student/supplements/{id}/log', [SupplementController::class, 'log'])->name('student.supplements.log');
+
+                Route::get('/shop/categories', [ShopController::class, 'categories'])->name('shop.categories');
+        Route::get('/shop/products', [ShopController::class, 'index'])->name('shop.products.index');
+        Route::get('/shop/products/{shopProduct}', [ShopController::class, 'show'])->name('shop.products.show');
 
         Route::get('/student/communication-groups', [CommunicationGroupController::class, 'index'])->name('student.communication-groups.index');
 

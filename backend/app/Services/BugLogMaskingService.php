@@ -55,7 +55,10 @@ class BugLogMaskingService
 
     private function isSensitiveKey(string $key): bool
     {
-        return (bool) preg_match('/password|senha|token|secret|authorization|cookie|cpf|cnpj|prontuario|diagnostico|laudo|crm|rg/i', $key);
+        return (bool) preg_match(
+            '/password|senha|token|secret|authorization|cookie|cpf|cnpj|prontuario|diagnostico|laudo|crm|rg|injury|medication|disease|fitness_notes|landmarks|metrics|photo|image|avatar/i',
+            $key
+        );
     }
 
     private function maskEmailsInText(string $text): string

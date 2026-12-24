@@ -47,9 +47,11 @@ class AppServiceProvider extends ServiceProvider
             URL::forceRootUrl(rtrim((string) config('app.url'), '/').$bp);
         }
 
-        // Aplica as configurações de e-mail do banco de dados (fallback global)
-        MailConfigService::apply();
-        \App\Services\DynamicConfigService::apply();
+        // Evita exigir MySQL em testes PHPUnit (sqlite :memory:).
+        if (! $this->app->environment('testing')) {
+            MailConfigService::apply();
+            \App\Services\DynamicConfigService::apply();
+        }
 
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class, function ($event) {
             if ($event->channel === 'mail' && $event->notifiable instanceof \App\Models\User) {
@@ -109,6 +111,18 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\RateLimiter::for('marketing-tracking', function (\Illuminate\Http\Request $request) {
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(60)->by('mkt-ip-'.$request->ip());
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('api-auth-register', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by('api-reg-ip-'.$request->ip());
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('api-auth-google', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(20)->by('api-google-ip-'.$request->ip());
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('api-auth-password', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perHour(10)->by('api-pwd-ip-'.$request->ip());
         });
 
         // Feature and Plan Directives
