@@ -13,8 +13,8 @@ class SubscriptionController extends Controller
     public function plans(): JsonResponse
     {
         $plans = Plan::query()
-            ->whereIn('type', ['student', 'aluno'])
-            ->orWhereNull('type')
+            ->where('type', 'student')
+            ->where('is_active', true)
             ->orderBy('price')
             ->get();
 
@@ -54,10 +54,39 @@ class SubscriptionController extends Controller
         ]);
 
         $plan = Plan::findOrFail($validated['plan_id']);
+        $user = $request->user();
+
+        if ((float) $plan->price <= 0) {
+            $subscription = UserPlan::updateOrCreate(
+                ['user_id' => $user->id, 'plan_id' => $plan->id],
+                [
+                    'start_date' => now(),
+                    'end_date' => null,
+                    'status' => 'active',
+                ]
+            );
+
+            $user->update(['plan_id' => $plan->id, 'is_premium' => false]);
+
+            return response()->json([
+                'data' => [
+                    'status' => 'activated',
+                    'subscription_id' => $subscription->id,
+                    'plan' => $plan->name,
+                    'checkout_url' => null,
+                    'gateway' => null,
+                    'app_return_links' => [
+                        'success' => url('/dashboard'),
+                        'pending' => url('/dashboard'),
+                        'failure' => url('/plano'),
+                    ],
+                ],
+            ]);
+        }
 
         return response()->json([
             'data' => [
-                'status' => 'pending',
+                'status' => 'pending_payment',
                 'subscription_id' => null,
                 'plan' => $plan->name,
                 'checkout_url' => route('checkout.index', $plan),
@@ -65,7 +94,7 @@ class SubscriptionController extends Controller
                 'app_return_links' => [
                     'success' => url('/dashboard'),
                     'pending' => url('/dashboard'),
-                    'failure' => url('/plans'),
+                    'failure' => url('/plano'),
                 ],
             ],
         ]);
@@ -79,6 +108,15 @@ class SubscriptionController extends Controller
 
         if ($subscription) {
             $subscription->update(['status' => 'cancelled']);
+        }
+
+        $freePlan = Plan::where('name', 'Free')->where('type', 'student')->first();
+        if ($freePlan) {
+            UserPlan::updateOrCreate(
+                ['user_id' => $request->user()->id, 'plan_id' => $freePlan->id],
+                ['start_date' => now(), 'status' => 'active']
+            );
+            $request->user()->update(['plan_id' => $freePlan->id, 'is_premium' => false]);
         }
 
         return response()->json(['data' => ['cancelled' => (bool) $subscription]]);
@@ -95,7 +133,7 @@ class SubscriptionController extends Controller
             'start_date' => optional($subscription->start_date)->toDateString(),
             'end_date' => optional($subscription->end_date)->toDateString(),
             'next_billing_date' => optional($subscription->end_date)->toDateString(),
-            'cancelled_at' => null,
+            'cancelled_at' => $subscription->status === 'cancelled' ? now()->toDateString() : null,
             'days_overdue' => null,
             'retry_count' => null,
             'plan' => $subscription->plan ? [

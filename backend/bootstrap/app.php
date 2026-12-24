@@ -56,6 +56,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'menu.access' => \App\Http\Middleware\CheckRouteMenuAccess::class,
             'block.demo.prod' => \App\Http\Middleware\BlockDemoInProduction::class,
             'active.patient' => \App\Http\Middleware\EnsureActivePatientContext::class,
+            'api.professional' => \App\Http\Middleware\EnsureApiProfessional::class,
+            'bug.surgeon.agent' => \App\Http\Middleware\VerifyBugSurgeonAgentToken::class,
+            'finance.hub.read' => \App\Http\Middleware\VerifyFinanceHubReadToken::class,
+            'finance.hub.readonly' => \App\Http\Middleware\EnsureFinanceHubReadOnly::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
@@ -99,7 +103,9 @@ return Application::configure(basePath: dirname(__DIR__))
                     'method' => request()->method(),
                     'message' => $e->getMessage(),
                     'stack_trace' => substr($e->getTraceAsString(), 0, 10000), // Limite de caracteres para segurança
-                    'payload' => request()->except(['password', 'password_confirmation', '_token']),
+                    'payload' => app(\App\Services\BugLogMaskingService::class)->maskPayload(
+                        request()->except(['password', 'password_confirmation', '_token'])
+                    ),
                     'ip' => request()->ip(),
                     'user_agent' => request()->userAgent(),
                 ]);

@@ -56,6 +56,14 @@ data class ForgotPasswordRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class ResetPasswordRequest(
+    val token: String,
+    val email: String,
+    val password: String,
+    @Json(name = "password_confirmation") val passwordConfirmation: String,
+)
+
+@JsonClass(generateAdapter = true)
 data class MessageResponse(
     val message: String,
 )
@@ -543,6 +551,32 @@ data class CreateHydrationEntryRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class HydrationSettingsRequest(
+    @Json(name = "water_target_ml") val waterTargetMl: Int? = null,
+    @Json(name = "is_water_target_auto") val isWaterTargetAuto: Boolean? = null,
+    val climate: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class HydrationSettingsData(
+    @Json(name = "target_ml") val targetMl: Int,
+    @Json(name = "is_auto") val isAuto: Boolean,
+    val climate: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class HydrationReportsData(
+    val days: Int,
+    val entries: List<HydrationReportEntryDto>,
+)
+
+@JsonClass(generateAdapter = true)
+data class HydrationReportEntryDto(
+    @Json(name = "entry_date") val entryDate: String,
+    @Json(name = "total_ml") val totalMl: Int,
+)
+
+@JsonClass(generateAdapter = true)
 data class MealTemplatesData(
     val templates: List<MealTemplateDto>,
 )
@@ -978,6 +1012,62 @@ data class CheckoutData(
 )
 
 @JsonClass(generateAdapter = true)
+data class AiCreditPackageDto(
+    val id: Int,
+    val name: String,
+    val credits: Int,
+    val price: Double,
+)
+
+@JsonClass(generateAdapter = true)
+data class AiCreditCheckoutRequest(
+    @Json(name = "package_id") val packageId: Int,
+)
+
+@JsonClass(generateAdapter = true)
+data class AiCreditCheckoutData(
+    val status: String,
+    @Json(name = "package") val packageName: String? = null,
+    @Json(name = "credits_added") val creditsAdded: Int? = null,
+    @Json(name = "checkout_url") val checkoutUrl: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class FoodSearchProductDto(
+    val code: String? = null,
+    val name: String? = null,
+    val brands: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class FoodSearchResponse(
+    val ok: Boolean,
+    val products: List<FoodSearchProductDto>? = null,
+    val error: String? = null,
+    val source: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class FoodProductDto(
+    val code: String? = null,
+    val name: String? = null,
+    val brands: String? = null,
+    @Json(name = "energy_kcal") val energyKcal: Int? = null,
+    @Json(name = "protein_g") val proteinG: Double? = null,
+    @Json(name = "carbohydrates_g") val carbohydratesG: Double? = null,
+    @Json(name = "fat_g") val fatG: Double? = null,
+    val basis: String? = null,
+    val attribution: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class FoodProductResponse(
+    val ok: Boolean,
+    val product: FoodProductDto? = null,
+    val error: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
 data class ClientErrorRequest(
     val type: String? = "error",
     val message: String,
@@ -1261,6 +1351,64 @@ data class CommunityCommentCreatedData(
 )
 
 @JsonClass(generateAdapter = true)
+data class CommunityReactRequest(
+    val emoji: String,
+)
+
+@JsonClass(generateAdapter = true)
+data class CommunityReactData(
+    val status: String,
+    @Json(name = "reactions_count") val reactionsCount: Int,
+    @Json(name = "comments_count") val commentsCount: Int? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class SupplementsData(
+    val supplements: List<SupplementDto>,
+)
+
+@JsonClass(generateAdapter = true)
+data class SupplementDto(
+    val id: Int,
+    val name: String,
+    val dosage: String? = null,
+    val unit: String? = null,
+    val frequency: String? = null,
+    @Json(name = "time_of_day") val timeOfDay: String? = null,
+    @Json(name = "duration_days") val durationDays: Int? = null,
+    @Json(name = "supplement_goal") val supplementGoal: String? = null,
+    val observations: String? = null,
+    @Json(name = "last_taken_at") val lastTakenAt: String? = null,
+    @Json(name = "smart_stack") val smartStack: SmartStackDto? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class SmartStackDto(
+    val id: Int,
+    val name: String,
+)
+
+@JsonClass(generateAdapter = true)
+data class SupplementLogData(
+    @Json(name = "last_taken_at") val lastTakenAt: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class CommunicationGroupsData(
+    val groups: List<CommunicationGroupDto>,
+)
+
+@JsonClass(generateAdapter = true)
+data class CommunicationGroupDto(
+    val id: Int,
+    val name: String,
+    val slug: String? = null,
+    val description: String? = null,
+    @Json(name = "is_private") val isPrivate: Boolean = false,
+    @Json(name = "can_members_send_messages") val canMembersSendMessages: Boolean = true,
+)
+
+@JsonClass(generateAdapter = true)
 data class ConversationsData(
     val conversations: List<ConversationDto>,
 )
@@ -1299,6 +1447,89 @@ data class SendInternalMessageRequest(
 @JsonClass(generateAdapter = true)
 data class InternalMessageCreatedData(
     val message: InternalMessageDto,
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientMessagesData(
+    @Json(name = "conversation_id") val conversationId: Int,
+    val data: List<InternalMessageDto>,
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientMessageCreatedData(
+    val message: String,
+    val data: InternalMessageDto,
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientDocumentDto(
+    val id: Int,
+    val title: String,
+    val date: String?,
+    val description: String?,
+    @Json(name = "has_pdf") val hasPdf: Boolean? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientLinkDto(
+    val id: Int,
+    @Json(name = "context_id") val contextId: Int? = null,
+    @Json(name = "professional_id") val professionalId: Int? = null,
+    @Json(name = "professional_name") val professionalName: String? = null,
+    val label: String? = null,
+    val type: String? = null,
+    val status: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientMedicalRecordsData(
+    val reports: List<PatientDocumentDto>,
+    val prescriptions: List<PatientDocumentDto>,
+    val certificates: List<PatientDocumentDto>,
+)
+
+@JsonClass(generateAdapter = true)
+data class EvolutionAssessmentDto(
+    val id: Int,
+    @Json(name = "assessment_date") val assessmentDate: String?,
+    @Json(name = "weight_kg") val weightKg: Double?,
+    @Json(name = "bf_percent") val bfPercent: Double?,
+    @Json(name = "delta_weight") val deltaWeight: Double?,
+    @Json(name = "delta_bf") val deltaBf: Double?,
+)
+
+@JsonClass(generateAdapter = true)
+data class EvolutionChartDataDto(
+    val dates: List<String>,
+    val weight: List<Double>,
+    val bf: List<Double>,
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientEvolutionData(
+    val assessments: List<EvolutionAssessmentDto>,
+    val latest: EvolutionAssessmentDto?,
+    @Json(name = "chart_data") val chartData: EvolutionChartDataDto,
+)
+
+
+
+@JsonClass(generateAdapter = true)
+data class PatientAgendaData(
+    val appointments: List<AppointmentDto>
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientDashboardSummaryDto(
+    @Json(name = "weight_kg") val weightKg: Double?,
+    @Json(name = "next_appointment") val nextAppointment: String?,
+    @Json(name = "active_plan") val activePlan: String?,
+    @Json(name = "unread_messages") val unreadMessages: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class PatientDashboardData(
+    val summary: PatientDashboardSummaryDto
 )
 
 @JsonClass(generateAdapter = true)

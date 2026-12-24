@@ -32,7 +32,8 @@ trait BelongsToCompany
                 if ($clinicId) {
                     $model = $builder->getModel();
                     $tableName = $model->getTable();
-                    
+                    $tableRef = self::resolveTableReference($builder, $tableName);
+
                     // Determina a coluna de empresa (padrão academy_company_id)
                     $column = property_exists($model, 'companyColumn') ? $model->companyColumn : 'academy_company_id';
                     
@@ -42,7 +43,7 @@ trait BelongsToCompany
                             $q->where('academy_company_id', $clinicId);
                         });
                     } else {
-                        $builder->where($tableName . '.' . $column, $clinicId);
+                        $builder->where($tableRef . '.' . $column, $clinicId);
                     }
                 }
             });
@@ -74,5 +75,27 @@ trait BelongsToCompany
         $fk = ($column === 'user_id') ? 'academy_company_id' : $column;
         
         return $this->belongsTo(\App\Models\AcademyCompany::class, $fk);
+    }
+
+    /**
+     * Usa alias SQL (ex.: load_logs as l1 → l1) quando o builder faz self-join.
+     */
+    private static function resolveTableReference(Builder $builder, string $defaultTable): string
+    {
+        $from = $builder->getQuery()->from;
+
+        if (! is_string($from) || $from === '') {
+            return $defaultTable;
+        }
+
+        if (preg_match('/\s+as\s+(\w+)\s*$/i', $from, $matches)) {
+            return $matches[1];
+        }
+
+        if (! str_contains($from, ' ')) {
+            return $from;
+        }
+
+        return $defaultTable;
     }
 }

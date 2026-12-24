@@ -59,9 +59,9 @@ class RegisterController extends Controller
 
         $validator = Validator::make($request->all(), [
             'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'tipo_acesso' => ['required', 'string', 'in:aluno,professional,manager,representative'],
-            'cpf' => ['required_unless:tipo_acesso,manager', 'nullable', 'string', 'size:11', new CpfValido()],
+            'cpf' => ['required_unless:tipo_acesso,manager', 'nullable', 'string', 'size:11', new CpfValido(), Rule::unique('users', 'cpf')],
             'cnpj' => ['required_if:tipo_acesso,manager', 'nullable', 'string', 'max:18'],
             'password' => [
                 'required',
@@ -74,7 +74,8 @@ class RegisterController extends Controller
             'terms' => ['required', 'accepted'],
             // Campos adicionais Profissional
             'profession_id' => ['required_if:tipo_acesso,professional', 'nullable', 'exists:professions,id'],
-            'specialty' => ['nullable', 'string', 'max:120'],
+            'specialties' => ['nullable', 'array'],
+            'specialties.*' => ['exists:especialidades,id'],
             'registration_number' => ['nullable', 'string', 'max:50'],
             'company_name' => ['nullable', 'string', 'max:120'],
             // Campos opcionais
@@ -107,28 +108,6 @@ class RegisterController extends Controller
             $profileName = $validated['tipo_acesso'];
             $role = \App\Models\Role::where('name', $profileName)->first();
             $freePlan = \App\Models\Plan::where('name', 'Free')->first();
-
-            // Regra 1 e 2: O sistema deve utilizar CPF como identificador único da pessoa.
-            $user = User::where('cpf', $validated['cpf'])->first();
-
-            // Fallback: se não achar por CPF, tenta por e-mail 
-            if (!$user) {
-                $user = User::where('email', $validated['email'])->first();
-            }
-
-            if ($user) {
-                // Vincular papel na tabela pivot (Many-to-Many)
-                if ($role) {
-                    $user->assignRole($role->name);
-                }
-                
-                // Atualizar CPF caso o usuário encontrado pelo e-mail não tivesse CPF
-                if (empty($user->cpf)) {
-                    $user->update(['cpf' => $validated['cpf']]);
-                }
-
-                return $user;
-            }
 
             $verificacaoAtiva = \App\Models\SystemSetting::isTrue('verificacao_email_ativa', true);
 
@@ -171,7 +150,7 @@ class RegisterController extends Controller
 
             // Vincular papel na tabela pivot (Many-to-Many)
             if ($role) {
-                $user->roles()->sync([$role->id]);
+                $user->assignRole($role->name);
             }
             
             // Perfil básico
@@ -181,12 +160,11 @@ class RegisterController extends Controller
                 'sex' => $validated['sex'] ?? '',
             ]);
 
-            // Perfil Profissional se selecionado (campos NOT NULL na BD: preencher com vazio/placeholder até completar no painel)
+            // Perfil Profissional se selecionado
             if ($profileName === 'professional') {
-                \App\Models\ProfessionalProfile::create([
+                $profProfile = \App\Models\ProfessionalProfile::create([
                     'user_id' => $user->id,
                     'profession_id' => $validated['profession_id'],
-                    'specialty' => $validated['specialty'] ?? null,
                     'registration_number' => $validated['registration_number'] ?? '',
                     'council' => $validated['council'] ?? '',
                     'registration_uf' => strtoupper(substr((string) ($validated['registration_uf'] ?? 'NA'), 0, 2)) ?: 'NA',
@@ -195,6 +173,10 @@ class RegisterController extends Controller
                         : now()->addYears(10)->toDateString(),
                     'company_name' => $validated['company_name'] ?? null,
                 ]);
+
+                if (!empty($validated['specialties'])) {
+                    $profProfile->specialties()->sync($validated['specialties']);
+                }
             }
 
             // Registrar Consentimento Inicial (LGPD)

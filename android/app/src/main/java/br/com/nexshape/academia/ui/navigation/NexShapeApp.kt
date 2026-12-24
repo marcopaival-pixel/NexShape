@@ -68,6 +68,7 @@ import kotlinx.coroutines.withContext
 import br.com.nexshape.academia.ui.agenda.AgendaScreen
 import br.com.nexshape.academia.ui.chat.ChatScreen
 import br.com.nexshape.academia.ui.clinical.ClinicalConductScreen
+import br.com.nexshape.academia.ui.community.CommunicationGroupsScreen
 import br.com.nexshape.academia.ui.community.CommunityScreen
 import br.com.nexshape.academia.ui.evolution.EvolutionScreen
 import br.com.nexshape.academia.ui.health.ExamsMeasuresScreen
@@ -79,7 +80,9 @@ import br.com.nexshape.academia.ui.login.ProfileCardData
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import br.com.nexshape.academia.ui.nutrition.HydrationScreen
 import br.com.nexshape.academia.ui.nutrition.NutritionScreen
+import br.com.nexshape.academia.ui.nutrition.SupplementsScreen
 import br.com.nexshape.academia.ui.notifications.NotificationsScreen
 import br.com.nexshape.academia.ui.professionals.ProfessionalsScreen
 import br.com.nexshape.academia.ui.profile.ProfileScreen
@@ -114,6 +117,8 @@ private enum class StudentTab(val label: String) {
     Notifications("Notificacoes"),
     FitnessStore("Shopping"),
     Hydration("Hidratação"),
+    Supplements("Suplementos"),
+    CommunicationGroups("Grupos"),
 }
 
 private enum class ProTab(val label: String) {
@@ -144,6 +149,7 @@ fun NexShapeApp() {
     }
     var profile by remember { mutableStateOf<ProfileDto?>(null) }
     var appMode by remember { mutableStateOf(sessionPreferences.getAppMode()) }
+    var activePatientContext by remember { mutableStateOf(sessionPreferences.getActivePatientContext()) }
     var showRoleSelector by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -221,6 +227,9 @@ fun NexShapeApp() {
                         appMode = AppMode.STUDENT
                         sessionPreferences.setAppMode(AppMode.STUDENT)
                     }
+                } else if (selectedRole == "paciente" || selectedRole == "patient") {
+                    appMode = AppMode.PATIENT
+                    sessionPreferences.setAppMode(AppMode.PATIENT)
                 } else {
                     appMode = AppMode.PROFESSIONAL
                     sessionPreferences.setAppMode(AppMode.PROFESSIONAL)
@@ -321,6 +330,9 @@ fun NexShapeApp() {
                                 appMode = AppMode.STUDENT
                                 sessionPreferences.setAppMode(AppMode.STUDENT)
                             }
+                        } else if (activeRole == "paciente" || activeRole == "patient") {
+                            appMode = AppMode.PATIENT
+                            sessionPreferences.setAppMode(AppMode.PATIENT)
                         } else {
                             appMode = AppMode.PROFESSIONAL
                             sessionPreferences.setAppMode(AppMode.PROFESSIONAL)
@@ -343,6 +355,18 @@ fun NexShapeApp() {
             isUnlocked = true
             profile = null
         }
+    }
+
+    if (appMode == AppMode.PATIENT && activePatientContext == null) {
+        val userName = ApiClient.tokenStore().getName() ?: "Usuário"
+        br.com.nexshape.academia.ui.login.ContextSelectionScreen(
+            userName = userName,
+            onContextSelected = { contextId ->
+                sessionPreferences.setActivePatientContext(contextId)
+                activePatientContext = contextId
+            }
+        )
+        return
     }
 
     if (profile == null) {
@@ -374,6 +398,22 @@ fun NexShapeApp() {
     }
 
     when {
+        appMode == AppMode.PATIENT -> br.com.nexshape.academia.ui.paciente.PacienteShell(
+            authRepository = authRepository,
+            appLockStore = appLockStore,
+            canSwitchMode = canUseStudent || canUsePro,
+            onSwitchMode = {
+                sessionPreferences.setAppMode(AppMode.STUDENT) // Fallback p/ estudante caso troque
+                ApiClient.tokenStore().saveActiveRole(resolveStudentRole(ApiClient.tokenStore().getAvailableRoles()))
+                ApiClient.tokenStore().setActiveRoleConfirmed(true)
+                appMode = AppMode.STUDENT
+            },
+            onChangeContext = {
+                sessionPreferences.setActivePatientContext(null)
+                activePatientContext = null
+            },
+            onLogout = handleLogout,
+        )
         appMode == AppMode.PROFESSIONAL && canUsePro -> ProShell(
             sessionPreferences = sessionPreferences,
             authRepository = authRepository,
@@ -457,14 +497,16 @@ private fun StudentShell(
 
     Scaffold(
         floatingActionButton = {
-            androidx.compose.material3.FloatingActionButton(
-                onClick = { showAssistenteSheet = true },
-                containerColor = br.com.nexshape.academia.ui.components.NexNeon,
-                contentColor = Color.Black,
-                shape = androidx.compose.foundation.shape.CircleShape,
-                modifier = Modifier.padding(bottom = 16.dp)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Assistente NexShape")
+            if (!isPatient) {
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { showAssistenteSheet = true },
+                    containerColor = br.com.nexshape.academia.ui.components.NexNeon,
+                    contentColor = Color.Black,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Assistente NexShape")
+                }
             }
         },
         bottomBar = {
@@ -504,6 +546,8 @@ private fun StudentShell(
                                     StudentTab.Notifications -> Icons.Default.Notifications
                                     StudentTab.FitnessStore -> Icons.Default.LocalMall
                                     StudentTab.Hydration -> Icons.Default.WaterDrop
+                                    StudentTab.Supplements -> Icons.Default.Restaurant
+                                    StudentTab.CommunicationGroups -> Icons.Default.Group
                                 },
                                 contentDescription = tab.label,
                             )
@@ -535,6 +579,8 @@ private fun StudentShell(
                 onOpenNotifications = { selectedTab = StudentTab.Notifications },
                 onOpenFitnessStore = { selectedTab = StudentTab.FitnessStore },
                 onOpenHydration = { selectedTab = StudentTab.Hydration },
+                onOpenSupplements = { selectedTab = StudentTab.Supplements },
+                onOpenCommunicationGroups = { selectedTab = StudentTab.CommunicationGroups },
             )
             StudentTab.Training -> TrainingScreen(
                 modifier = Modifier.padding(padding),
@@ -562,7 +608,9 @@ private fun StudentShell(
             StudentTab.ExamsMeasures -> ExamsMeasuresScreen(modifier = Modifier.padding(padding))
             StudentTab.Notifications -> NotificationsScreen(modifier = Modifier.padding(padding))
             StudentTab.FitnessStore -> FitnessStoreScreen(modifier = Modifier.padding(padding))
-            StudentTab.Hydration -> br.com.nexshape.academia.ui.nutrition.HydrationScreen(modifier = Modifier.padding(padding))
+            StudentTab.Hydration -> HydrationScreen(modifier = Modifier.padding(padding))
+            StudentTab.Supplements -> SupplementsScreen(modifier = Modifier.padding(padding))
+            StudentTab.CommunicationGroups -> CommunicationGroupsScreen(modifier = Modifier.padding(padding))
         }
     }
 

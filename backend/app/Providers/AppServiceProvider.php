@@ -47,9 +47,11 @@ class AppServiceProvider extends ServiceProvider
             URL::forceRootUrl(rtrim((string) config('app.url'), '/').$bp);
         }
 
-        // Aplica as configurações de e-mail do banco de dados (fallback global)
-        MailConfigService::apply();
-        \App\Services\DynamicConfigService::apply();
+        // Evita exigir MySQL em testes PHPUnit (sqlite :memory:).
+        if (! $this->app->environment('testing')) {
+            MailConfigService::apply();
+            \App\Services\DynamicConfigService::apply();
+        }
 
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class, function ($event) {
             if ($event->channel === 'mail' && $event->notifiable instanceof \App\Models\User) {
@@ -101,8 +103,26 @@ class AppServiceProvider extends ServiceProvider
             return \Illuminate\Cache\RateLimiting\Limit::perHour(20)->by($uid > 0 ? 'privacy-u-'.$uid : 'privacy-ip-'.$request->ip());
         });
 
+        \Illuminate\Support\Facades\RateLimiter::for('ai', function (\Illuminate\Http\Request $request) {
+            $uid = (int) ($request->user()?->id ?? 0);
+
+            return \Illuminate\Cache\RateLimiting\Limit::perHour(30)->by($uid > 0 ? 'ai-u-'.$uid : 'ai-ip-'.$request->ip());
+        });
+
         \Illuminate\Support\Facades\RateLimiter::for('marketing-tracking', function (\Illuminate\Http\Request $request) {
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(60)->by('mkt-ip-'.$request->ip());
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('api-auth-register', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by('api-reg-ip-'.$request->ip());
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('api-auth-google', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(20)->by('api-google-ip-'.$request->ip());
+        });
+
+        \Illuminate\Support\Facades\RateLimiter::for('api-auth-password', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perHour(10)->by('api-pwd-ip-'.$request->ip());
         });
 
         // Feature and Plan Directives
@@ -147,5 +167,10 @@ class AppServiceProvider extends ServiceProvider
         // Achievements Observers
         \App\Models\WaterEntry::observe(\App\Observers\WaterEntryObserver::class);
         \App\Models\ExerciseEntry::observe(\App\Observers\ExerciseEntryObserver::class);
+
+        $auditObserver = \App\Observers\CriticalModelAuditObserver::class;
+        \App\Models\User::observe($auditObserver);
+        \App\Models\Payment::observe($auditObserver);
+        \App\Models\Clinic::observe($auditObserver);
     }
 }

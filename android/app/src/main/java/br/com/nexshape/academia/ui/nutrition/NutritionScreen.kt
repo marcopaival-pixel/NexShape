@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import br.com.nexshape.academia.data.api.CreateFoodEntryRequest
 import br.com.nexshape.academia.data.api.AnalyzeMealData
 import br.com.nexshape.academia.data.api.FoodEntryDto
+import br.com.nexshape.academia.data.api.FoodProductDto
+import br.com.nexshape.academia.data.api.FoodSearchProductDto
 import br.com.nexshape.academia.data.api.HydrationEntryDto
 import br.com.nexshape.academia.data.api.HydrationStatusData
 import br.com.nexshape.academia.data.api.MealSuggestionData
@@ -343,6 +345,22 @@ fun NutritionScreen(modifier: Modifier = Modifier) {
                         analyzingMeal = false
                     }
                 },
+                onApplyFoodProduct = { product ->
+                    val displayName = buildString {
+                        append(product.name.orEmpty())
+                        product.brands?.takeIf { it.isNotBlank() }?.let { append(" — ").append(it) }
+                    }.trim()
+                    foodName = displayName.ifBlank { product.name.orEmpty() }
+                    calories = (product.energyKcal ?: 0).toString()
+                    protein = (product.proteinG ?: 0.0).toString()
+                    carbs = (product.carbohydratesG ?: 0.0).toString()
+                    fat = (product.fatG ?: 0.0).toString()
+                    amount = "100"
+                    unit = "g"
+                    aiFeedback = listOfNotNull(product.basis, product.attribution)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                },
                 onSaveAnalyzedMeal = {
                     val result = analyzedMeal ?: return@NutritionContent
                     saving = true
@@ -551,6 +569,7 @@ private fun NutritionContent(
     onAiDescription: (String) -> Unit,
     onAnalyzeMeal: () -> Unit,
     onSaveAnalyzedMeal: () -> Unit,
+    onApplyFoodProduct: (FoodProductDto) -> Unit,
     onSuggestMeal: () -> Unit,
     onWeeklyAudit: () -> Unit,
     editing: Boolean,
@@ -602,6 +621,7 @@ private fun NutritionContent(
                 onAiDescription = onAiDescription,
                 onAnalyzeMeal = onAnalyzeMeal,
                 onSaveAnalyzedMeal = onSaveAnalyzedMeal,
+                onApplyFoodProduct = onApplyFoodProduct,
             )
             }
         }
@@ -1042,6 +1062,7 @@ private fun RegisterMealCard(
     onAiDescription: (String) -> Unit,
     onAnalyzeMeal: () -> Unit,
     onSaveAnalyzedMeal: () -> Unit,
+    onApplyFoodProduct: (FoodProductDto) -> Unit,
 ) {
     NexCard {
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -1092,6 +1113,12 @@ private fun RegisterMealCard(
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
+        if (selectedMode == RegisterMode.Search) {
+            OpenFoodFactsSearchCard(
+                onApplyFoodProduct = onApplyFoodProduct,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
         analyzedMeal?.let { meal ->
             Column(modifier = Modifier.padding(top = 10.dp)) {
                 Text("Refeicao analisada", color = Color.White, fontWeight = FontWeight.Black)
@@ -1117,6 +1144,146 @@ private fun RegisterMealCard(
             }
         }
         aiFeedback?.let {
+            Text(it, color = NexNeon, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun OpenFoodFactsSearchCard(
+    onApplyFoodProduct: (FoodProductDto) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val repository = remember { NutritionRepository() }
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var detailLoading by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<FoodSearchProductDto>>(emptyList()) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = {
+                query = it
+                feedback = null
+            },
+            label = { Text("Buscar no Open Food Facts") },
+            placeholder = { Text("Ex.: banana, arroz integral, iogurte") },
+            singleLine = true,
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        if (query.trim().length < 3) {
+                            feedback = "Digite pelo menos 3 caracteres para buscar."
+                            return@IconButton
+                        }
+                        scope.launch {
+                            loading = true
+                            feedback = null
+                            results = emptyList()
+                            repository.searchFood(query)
+                                .onSuccess { response ->
+                                    if (response.ok) {
+                                        results = response.products.orEmpty()
+                                        if (results.isEmpty()) {
+                                            feedback = "Nenhum alimento encontrado. Tente outro termo."
+                                        }
+                                    } else {
+                                        feedback = response.error ?: "Nao foi possivel buscar alimentos."
+                                    }
+                                }
+                                .onFailure { feedback = friendlyError(it) }
+                            loading = false
+                        }
+                    },
+                    enabled = !loading && !detailLoading,
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = "Buscar")
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = nexTextFieldColors(),
+        )
+        NexPrimaryButton(
+            text = when {
+                loading -> "Buscando..."
+                detailLoading -> "Carregando produto..."
+                else -> "Buscar alimentos"
+            },
+            onClick = {
+                if (query.trim().length < 3) {
+                    feedback = "Digite pelo menos 3 caracteres para buscar."
+                    return@NexPrimaryButton
+                }
+                scope.launch {
+                    loading = true
+                    feedback = null
+                    results = emptyList()
+                    repository.searchFood(query)
+                        .onSuccess { response ->
+                            if (response.ok) {
+                                results = response.products.orEmpty()
+                                if (results.isEmpty()) {
+                                    feedback = "Nenhum alimento encontrado. Tente outro termo."
+                                }
+                            } else {
+                                feedback = response.error ?: "Nao foi possivel buscar alimentos."
+                            }
+                        }
+                        .onFailure { feedback = friendlyError(it) }
+                    loading = false
+                }
+            },
+            enabled = !loading && !detailLoading && query.trim().length >= 3,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        if (results.isNotEmpty()) {
+            Text(
+                "Resultados (${results.size})",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+            )
+            results.take(8).forEach { item ->
+                TextButton(
+                    onClick = {
+                        val code = item.code ?: return@TextButton
+                        scope.launch {
+                            detailLoading = true
+                            feedback = "Carregando dados nutricionais..."
+                            repository.loadFoodProduct(code)
+                                .onSuccess { response ->
+                                    if (response.ok && response.product != null) {
+                                        onApplyFoodProduct(response.product)
+                                        feedback = "Produto selecionado. Confira os valores por 100 g abaixo."
+                                    } else {
+                                        feedback = response.error ?: "Produto sem dados nutricionais."
+                                    }
+                                }
+                                .onFailure { feedback = friendlyError(it) }
+                            detailLoading = false
+                        }
+                    },
+                    enabled = !detailLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.textButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.35f),
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(item.name.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold)
+                        item.brands?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, color = NexMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                }
+            }
+        }
+        feedback?.let {
             Text(it, color = NexNeon, modifier = Modifier.padding(top = 8.dp))
         }
     }

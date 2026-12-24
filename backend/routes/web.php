@@ -82,6 +82,8 @@ Route::post('/theme', ThemeController::class)->name('theme');
 Route::get('/plano', \App\Http\Controllers\PlanoController::class)->name('plano');
 Route::get('/business', \App\Http\Controllers\BusinessLandingController::class)->name('business');
 
+require __DIR__.'/public_shop.php';
+
 // Fluxo de Checkout Modular
 Route::get('/checkout/{plan}', [\App\Http\Controllers\CheckoutController::class, 'index'])->name('checkout.index');
 Route::post('/checkout/process', [\App\Http\Controllers\CheckoutController::class, 'process'])->name('checkout.process');
@@ -156,10 +158,11 @@ Route::middleware('throttle:marketing-tracking')->group(function () {
 Route::middleware(['auth'])->group(function () {
 
 
-    // Dashboard e Busca
-    // Dashboard e Busca
+    // Dashboard (Global Router)
+    Route::match(['get', 'post'], '/dashboard', [DashboardController::class, 'show'])->name('dashboard');
+
+    // Busca e Funcionalidades do Portal
     Route::middleware('permission:portal.access')->group(function () {
-        Route::match(['get', 'post'], '/dashboard', [DashboardController::class, 'show'])->name('dashboard');
         Route::get('/global-search', [SearchController::class, 'search'])->name('global.search');
         Route::get('/global-search/suggestions', [SearchController::class, 'suggestions'])->name('global.search.suggestions');
         Route::get('/muscles/search', [App\Http\Controllers\TrainingPlanController::class, 'searchMuscles'])->name('muscles.search');
@@ -239,7 +242,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/smart-query', [\App\Http\Controllers\SmartQueryController::class, 'query'])->name('smart-query');
     });
 
-    Route::post('/api/ai/orchestrator', [\App\Http\Controllers\AI\OrchestratorController::class, 'process'])->name('ai.orchestrator.api');
+    Route::post('/api/ai/orchestrator', [\App\Http\Controllers\AI\OrchestratorController::class, 'process'])
+        ->middleware('throttle:ai')
+        ->name('ai.orchestrator.api');
 
     Route::middleware('premium')->group(function () {
         Route::get('/chat', [ChatController::class, 'index'])->name('chat.page');
@@ -256,8 +261,10 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('body-analysis')->name('body-analysis.')->middleware('premium')->group(function () {
         Route::get('/', [BodyAnalysisController::class, 'index'])->name('index');
         Route::post('/store', [BodyAnalysisController::class, 'store'])->name('store');
-        Route::get('/{analysis}', [BodyAnalysisController::class, 'show'])->name('show')->whereNumber('analysis');
         Route::get('/compare', [BodyAnalysisController::class, 'compare'])->name('compare');
+        Route::get('/{analysis}/photo', [BodyAnalysisController::class, 'photo'])->name('photo')->whereNumber('analysis');
+        Route::get('/{analysis}', [BodyAnalysisController::class, 'show'])->name('show')->whereNumber('analysis');
+        Route::patch('/{analysis}/share', [BodyAnalysisController::class, 'updateShareOptions'])->name('share')->whereNumber('analysis');
     });
 
     // Módulo de Créditos (Geral)

@@ -32,4 +32,13 @@ return [
         'monthly' => (float) env('PRICE_PREMIUM_MONTHLY', 29.9),
         'yearly'  => (float) env('PRICE_PREMIUM_YEARLY', 299.0),
     ],
+
+    /** Empresa (academy_company_id) exibida na vitrine pública /loja; null = somente produtos globais */
+    'shop_public_company_id' => env('SHOP_PUBLIC_COMPANY_ID') !== null && env('SHOP_PUBLIC_COMPANY_ID') !== ''
+        ? (int) env('SHOP_PUBLIC_COMPANY_ID')
+        : null,
+
+    'shop_checkout_require_cpf' => filter_var(env('SHOP_CHECKOUT_REQUIRE_CPF', false), FILTER_VALIDATE_BOOL),
+
+    'shop_checkout_require_phone' => filter_var(env('SHOP_CHECKOUT_REQUIRE_PHONE', true), FILTER_VALIDATE_BOOL),
 ];

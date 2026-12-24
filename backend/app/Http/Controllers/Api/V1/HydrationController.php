@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\WaterEntry;
+use App\Services\Nutrition;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,6 +65,81 @@ class HydrationController extends Controller
         $entry->delete();
 
         return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    public function updateSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'water_target_ml' => ['nullable', 'integer', 'min:500', 'max:10000'],
+            'is_water_target_auto' => ['nullable', 'boolean'],
+            'climate' => ['nullable', 'string', 'in:cold,moderate,hot'],
+        ]);
+
+        $user = $request->user();
+        $profile = $user->profile ?: $user->profile()->create();
+
+        if (array_key_exists('is_water_target_auto', $validated)) {
+            $profile->is_water_target_auto = $validated['is_water_target_auto'];
+        }
+
+        if (array_key_exists('climate', $validated)) {
+            $profile->climate = $validated['climate'];
+        }
+
+        if ($profile->is_water_target_auto) {
+            $weight = $user->weightEntries()->latest('weighed_at')->value('weight_kg');
+
+            if (! $weight) {
+                return response()->json([
+                    'message' => 'É necessário registar o seu peso atual para usar o modo inteligente.',
+                ], 422);
+            }
+
+            if (! $profile->birth_date || ! $profile->sex) {
+                return response()->json([
+                    'message' => 'Complete data de nascimento e sexo no perfil para calibrar a hidratação.',
+                ], 422);
+            }
+
+            $profile->water_target_ml = Nutrition::calculateWaterTarget(
+                $weight,
+                $profile->birth_date?->format('Y-m-d'),
+                $profile->sex ?? 'M',
+                $profile->activity_level ?? 'moderate',
+                $profile->climate ?? 'moderate',
+            );
+        } elseif (array_key_exists('water_target_ml', $validated)) {
+            $profile->water_target_ml = $validated['water_target_ml'];
+        }
+
+        $profile->save();
+
+        return response()->json([
+            'data' => [
+                'target_ml' => (int) $profile->water_target_ml,
+                'is_auto' => (bool) $profile->is_water_target_auto,
+                'climate' => $profile->climate,
+            ],
+        ]);
+    }
+
+    public function reports(Request $request): JsonResponse
+    {
+        $days = min(max((int) $request->query('days', 7), 1), 30);
+        $user = $request->user();
+
+        $rows = $user->waterEntries()
+            ->where('entry_date', '>=', Carbon::today()->subDays($days - 1))
+            ->selectRaw('entry_date, SUM(amount_ml) as total_ml')
+            ->groupBy('entry_date')
+            ->orderBy('entry_date', 'asc')
+            ->get()
+            ->map(fn ($row) => [
+                'entry_date' => Carbon::parse($row->entry_date)->toDateString(),
+                'total_ml' => (int) $row->total_ml,
+            ]);
+
+        return response()->json(['data' => ['days' => $days, 'entries' => $rows]]);
     }
 
     private function expectedNow(int $target, string $date): int

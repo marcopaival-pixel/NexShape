@@ -1,6 +1,13 @@
 package br.com.nexshape.academia.ui.health
 
+import android.content.ContentValues
+import android.content.Context
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -8,6 +15,8 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +50,9 @@ fun ExamsMeasuresScreen(modifier: androidx.compose.ui.Modifier = androidx.compos
     var assessments by remember { mutableStateOf<List<BodyAssessmentDto>>(emptyList()) }
     var documents by remember { mutableStateOf<MedicalDocumentsData?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var downloadingId by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     fun load() {
         loading = true
@@ -80,11 +91,39 @@ fun ExamsMeasuresScreen(modifier: androidx.compose.ui.Modifier = androidx.compos
                 } else {
                     items(assessments.take(5), key = { it.id }) { item ->
                         NexCard {
-                            Text(item.assessmentDate, color = Color.White, fontWeight = FontWeight.Black)
-                            item.weightKg?.let { Text("Peso: $it kg", color = NexMuted) }
-                            item.bfPercent?.let { Text("Gordura: $it%", color = NexMuted) }
-                            item.musclePercent?.let { Text("Musculo: $it%", color = NexMuted) }
-                            item.notes?.let { Text(it, color = NexMuted) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.assessmentDate, color = Color.White, fontWeight = FontWeight.Black)
+                                    item.weightKg?.let { Text("Peso: $it kg", color = NexMuted) }
+                                    item.bfPercent?.let { Text("Gordura: $it%", color = NexMuted) }
+                                    item.musclePercent?.let { Text("Musculo: $it%", color = NexMuted) }
+                                    item.notes?.let { Text(it, color = NexMuted) }
+                                }
+                                TextButton(
+                                    onClick = {
+                                        downloadingId = item.id
+                                        scope.launch {
+                                            evolutionRepository.downloadAssessmentPdf(item.id)
+                                                .onSuccess { body ->
+                                                    saveAssessmentPdf(context, "avaliacao-${item.id}.pdf", body.bytes())
+                                                }
+                                                .onFailure {
+                                                    Toast.makeText(context, "Erro ao baixar PDF: ${it.message}", Toast.LENGTH_LONG).show()
+                                                }
+                                            downloadingId = null
+                                        }
+                                    },
+                                    enabled = downloadingId == null,
+                                ) {
+                                    Text(
+                                        if (downloadingId == item.id) "..." else "PDF",
+                                        color = NexNeon,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -107,5 +146,25 @@ fun ExamsMeasuresScreen(modifier: androidx.compose.ui.Modifier = androidx.compos
                 }
             }
         }
+    }
+}
+
+private fun saveAssessmentPdf(context: Context, filename: String, bytes: ByteArray) {
+    try {
+        val resolver = context.contentResolver
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
+        if (uri != null) {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+            Toast.makeText(context, "$filename salvo em Downloads!", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(context, "Erro ao salvar PDF", Toast.LENGTH_SHORT).show()
+        }
+    } catch (e: Exception) {
+        Toast.makeText(context, "Falha ao baixar: ${e.message}", Toast.LENGTH_LONG).show()
     }
 }

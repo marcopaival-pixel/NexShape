@@ -33,10 +33,11 @@ class PlanSeeder extends Seeder
                 'is_active'       => true,
                 'roles'           => ['aluno'],
                 'features'        => [
-                    'workout_view', 
-                    'diet_view', 
-                    'basic_chat', 
-                    'community_access', 
+                    'workout_view',
+                    'create_workout',
+                    'diet_view',
+                    'basic_chat',
+                    'community_access',
                     'agenda_view',
                     'dashboard_basic',
                     'profile_access'

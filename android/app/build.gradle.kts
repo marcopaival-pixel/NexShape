@@ -31,7 +31,7 @@ android {
         buildConfigField(
             "String",
             "API_BASE_URL",
-            "\"http://192.168.0.109:8001/api/v1/\""
+            "\"http://10.0.2.2:8000/api/v1/\""
         )
         buildConfigField(
             "String",
@@ -138,6 +138,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.crashlytics)
+    
+    // WebSockets via Pusher (Laravel Reverb)
+    implementation("com.pusher:pusher-java-client:2.4.4")
     implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)

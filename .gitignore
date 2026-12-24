@@ -56,11 +56,23 @@ brain/
 **/scratch/
 /_archive/
 
+# Scripts de debug local (não publicar)
+backend/scratch_debug.php
+backend/test_api.php
+backend/test_api_auth.php
+backend/test_view.html
+
+# Artefatos locais de debug
+backend/route_tmp.json
+
 # Build artifacts
 *.apk
 *.aab
 *.zip
 
+# APK/AAB copiados para teste local (ver builds/README.md)
+/builds/**
+!/builds/README.md
 # Legado / duplicados removidos
 /php-app/
 /laravel-app/
@@ -87,6 +99,9 @@ docs/Ajuste*.txt
 docs/Melhore*.txt
 docs/env.txt
 docs/simulacao-custo-ia-planos.csv
+docs/# AUDITORIA GERAL NEXSHAPE — PRODUC.txt
+scripts/homolog-status.csv
 
 # Hospedagem local
 .ftpquota
+
