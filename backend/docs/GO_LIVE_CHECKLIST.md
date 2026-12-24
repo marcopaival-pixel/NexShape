@@ -73,3 +73,5 @@ php artisan view:cache
 ---
 
 *Última revisão: julho/2026 — alinhado à auditoria 360° NexShape.*
+
+**Atualização 2026-12-24:** parecer e evidências em [docs/GO_LIVE_PARECER_2026-12-24.md](../../docs/GO_LIVE_PARECER_2026-12-24.md); referência API em [docs/API_REFERENCE_GO_LIVE.md](../../docs/API_REFERENCE_GO_LIVE.md).
