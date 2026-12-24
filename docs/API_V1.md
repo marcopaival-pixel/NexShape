@@ -1,6 +1,6 @@
 # API REST v1 (Laravel Sanctum)
 
-
+> **Go-live (completo):** ver [API_REFERENCE_GO_LIVE.md](./API_REFERENCE_GO_LIVE.md) — rate limits, auth, admin, loja, Finance Hub e impersonação mobile.
 
 Base URL: `{APP_URL}/api/v1`
 
@@ -113,6 +113,8 @@ Requer Bearer + role profissional (`api.professional`).
 
 
 **Rate limit:** 10 pedidos/minuto por IP.
+
+**Outros auth públicos:** `register` 5/min; `google` 20/min; `forgot-password` / `reset-password` 10/h (ver referência go-live).
 
 **Resposta:** inclui `expires_at` (ISO-8601). TTL padrão: 30 dias (`SANCTUM_TOKEN_EXPIRATION_DAYS`).
 

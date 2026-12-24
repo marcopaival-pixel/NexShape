@@ -70,6 +70,9 @@ backend/route_tmp.json
 *.aab
 *.zip
 
+# APK/AAB copiados para teste local (ver builds/README.md)
+/builds/**
+!/builds/README.md
 # Legado / duplicados removidos
 /php-app/
 /laravel-app/
@@ -96,6 +99,8 @@ docs/Ajuste*.txt
 docs/Melhore*.txt
 docs/env.txt
 docs/simulacao-custo-ia-planos.csv
+docs/# AUDITORIA GERAL NEXSHAPE — PRODUC.txt
 
 # Hospedagem local
 .ftpquota
+
