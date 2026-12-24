@@ -13,6 +13,8 @@
 
 **GO condicional** apenas para **homologação controlada** (beta fechado) após subir ambiente com MySQL, executar checklist completo e validar integrações externas listadas abaixo.
 
+**Score estimado “pronto para produção”:** **~70%** — matriz rastreável até **≥90%:** [GO_LIVE_MATRIZ_PROGRESSO.md](./GO_LIVE_MATRIZ_PROGRESSO.md) (script: `scripts/homolog-score.ps1`).
+
 ---
 
 ## Evidências por ambiente

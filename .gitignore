@@ -100,6 +100,7 @@ docs/Melhore*.txt
 docs/env.txt
 docs/simulacao-custo-ia-planos.csv
 docs/# AUDITORIA GERAL NEXSHAPE — PRODUC.txt
+scripts/homolog-status.csv
 
 # Hospedagem local
 .ftpquota

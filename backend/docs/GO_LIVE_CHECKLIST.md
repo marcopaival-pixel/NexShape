@@ -74,4 +74,8 @@ php artisan view:cache
 
 *Última revisão: julho/2026 — alinhado à auditoria 360° NexShape.*
 
-**Atualização 2026-12-24:** parecer e evidências em [docs/GO_LIVE_PARECER_2026-12-24.md](../../docs/GO_LIVE_PARECER_2026-12-24.md); referência API em [docs/API_REFERENCE_GO_LIVE.md](../../docs/API_REFERENCE_GO_LIVE.md).
+**Atualização 2026-12-24:** parecer e evidências em [docs/GO_LIVE_PARECER_2026-12-24.md](../../docs/GO_LIVE_PARECER_2026-12-24.md); referência API em [docs/API_REFERENCE_GO_LIVE.md](../../docs/API_REFERENCE_GO_LIVE.md); matriz %→90% em [docs/GO_LIVE_MATRIZ_PROGRESSO.md](../../docs/GO_LIVE_MATRIZ_PROGRESSO.md).
+
+### Gate numérico (opcional)
+
+Após homolog, marque `%` em `scripts/homolog-status.csv` e execute `.\scripts\homolog-score.ps1`. **GO técnico:** score **≥ 90** e todos os itens **P0** com evidência na matriz.
