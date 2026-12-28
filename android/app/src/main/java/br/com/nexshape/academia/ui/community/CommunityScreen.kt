@@ -142,9 +142,9 @@ fun CommunityScreen(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
 private val reactionEmojis = listOf("👍", "🔥", "💪", "👏")
 
+@Composable
 private fun CommunityPostCard(
     post: CommunityPostDto,
     comment: String,
