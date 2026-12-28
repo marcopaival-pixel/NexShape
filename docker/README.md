@@ -28,6 +28,7 @@ Alternativa sem Docker: [docs/DESENVOLVIMENTO_LOCAL.md](../docs/DESENVOLVIMENTO_
 |-----------|-----------|
 | [compose.production.yaml](./compose.production.yaml) | Stack Nginx + PHP-FPM + MySQL + Redis + fila + scheduler |
 | [production/Dockerfile](./production/Dockerfile) | Build multi-stage (npm + composer `--no-dev`) |
-| [env.production.example](./env.production.example) | Modelo de variáveis (copiar para `.env.production`) |
+| [env.production.example](./env.production.example) | Modelo de variáveis (Coolify ou `docker/.env.production`) |
+| [../docs/COOLIFY_VARIAVEIS_CHECKLIST.md](../docs/COOLIFY_VARIAVEIS_CHECKLIST.md) | Checklist obrigatoriedade / consumidores |
 
 Documentação operacional: [docs/DOCKER_PRODUCAO_COOLIFY.md](../docs/DOCKER_PRODUCAO_COOLIFY.md).

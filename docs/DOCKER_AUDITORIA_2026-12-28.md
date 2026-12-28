@@ -52,34 +52,27 @@ Raiz `package.json` apenas encaminha `npm run build` → `backend/`.
 
 Mercado Pago, OpenAI, SMTP, Google OAuth/Vision, Portal Central SSO, Finance Hub, Sanctum/mobile, Asaas, omnichannel — todas mapeadas em `docker/env.production.example` / `backend/.env.example`.
 
-## 7. Ficheiros criados / alterados nesta entrega
+## 7. Correção Coolify (2026-12-28, revisão variáveis)
 
-### Criados
-
-| Ficheiro |
-|----------|
-| `docker/compose.production.yaml` |
-| `docker/production/Dockerfile` |
-| `docker/production/docker-entrypoint.sh` |
-| `docker/production/nginx/default.conf` |
-| `docker/production/php/conf.d/99-nexshape.ini` |
-| `docker/production/php/php-fpm.d/zz-docker.conf` |
-| `docker/env.production.example` |
-| `docker/README.md` |
-| `docs/DOCKER_PRODUCAO_COOLIFY.md` |
-| `docs/DOCKER_AUDITORIA_2026-12-28.md` |
-
-### Alterados
-
-Nenhum ficheiro pré-existente foi modificado (incl. `docker/compose.yaml`).
+| Alteração | Detalhe |
+|-----------|---------|
+| `x-laravel-environment` | Anchor YAML partilhado por `php`, `queue`, `scheduler` com `${VAR}` para deteção no Coolify |
+| `APP_KEY` / credenciais | Obrigatórias via `:?`; `APP_ENV=production`, `APP_DEBUG=false` por default |
+| Nginx `/storage` | Volume `nexshape-storage` no `web` + `alias` para uploads |
+| Entrypoint | Valida `APP_KEY`; `gosu` + `chown` em volumes; cache só no `php-fpm` |
+| Duplicado | Removido `docker/.env.production.example`; canónico `docker/env.production.example` |
+| Docs | `docs/COOLIFY_VARIAVEIS_CHECKLIST.md`, rollback e base directory `docker` |
 
 ## 8. Estado da validação
 
 | Verificação | Resultado |
 |-------------|-----------|
 | Análise estática compose/Dockerfile | Feito (revisão manual) |
-| `docker compose config` | **OK** (com `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `REDIS_PASSWORD` definidos) |
-| `docker compose build` | **Pendente** — Docker daemon indisponível neste ambiente |
+| `docker compose config` | **OK** (2026-12-28, após correção YAML `APP_KEY` quotada) |
+| Caminhos `context: ..` / `dockerfile` | **OK** com base Coolify `docker` |
+| `docker compose build` | **Não testado** — Docker daemon indisponível (Docker Desktop parado) |
+| Comunicação entre containers / persistência / permissões em runtime | **Não testado** — sem stack levantada |
+| Inicialização Laravel / filas / scheduler | **Não testado** — sem stack levantada |
 | `composer validate` | **OK** |
 | `npm ci` + `npm run build` | **OK** (Vite 6, `public/build/`) |
 | `php artisan test` | **OK** — 113 testes passaram |

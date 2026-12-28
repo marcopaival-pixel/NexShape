@@ -3,6 +3,22 @@ set -eu
 
 cd /var/www/html
 
+WWW_DATA_USER=www-data
+
+run_as_app_user() {
+    if [ "$(id -u)" = "0" ]; then
+        exec gosu "${WWW_DATA_USER}" "$@"
+    fi
+    exec "$@"
+}
+
+fix_volume_permissions() {
+    if [ "$(id -u)" != "0" ]; then
+        return 0
+    fi
+    chown -R "${WWW_DATA_USER}:${WWW_DATA_USER}" storage bootstrap/cache 2>/dev/null || true
+}
+
 ensure_runtime_directories() {
     mkdir -p \
         storage/app/public \
@@ -12,6 +28,13 @@ ensure_runtime_directories() {
         storage/framework/testing \
         storage/logs \
         bootstrap/cache
+}
+
+require_app_key() {
+    if [ -z "${APP_KEY:-}" ]; then
+        echo "ERRO: APP_KEY não definida. Cadastre no Coolify (não rode key:generate se já existem dados)." >&2
+        exit 1
+    fi
 }
 
 wait_for_database() {
@@ -45,18 +68,35 @@ bootstrap_app() {
     fi
 
     if [ "${OPTIMIZE_ON_START:-true}" = "true" ]; then
+        echo "Otimizando caches Laravel (config/route/view)..."
         php artisan config:cache --no-interaction
         php artisan route:cache --no-interaction
         php artisan view:cache --no-interaction
         php artisan event:cache --no-interaction 2>/dev/null || true
+    elif [ -f bootstrap/cache/config.php ]; then
+        echo "Usando bootstrap/cache partilhado (OPTIMIZE_ON_START=false)."
+    else
+        echo "Aviso: sem config:cache; workers dependem de variáveis de ambiente em tempo de execução." >&2
     fi
 }
 
+# Root: ajusta permissões e reexecuta como www-data
+if [ "$(id -u)" = "0" ] && [ "${1:-}" != "gosu-inner" ]; then
+    fix_volume_permissions
+    run_as_app_user "$0" gosu-inner "$@"
+fi
+
+# Descarta marcador interno
+if [ "${1:-}" = "gosu-inner" ]; then
+    shift
+fi
+
 ensure_runtime_directories
+require_app_key
 wait_for_database
 
-# FPM e CLI compartilham bootstrap na subida
-if [ "${1:-}" = "php-fpm" ] || [ "${1:-}" = "php" ]; then
+# Apenas PHP-FPM gera caches; queue/scheduler usam volume bootstrap/cache partilhado.
+if [ "${1:-}" = "php-fpm" ]; then
     bootstrap_app
 fi
 

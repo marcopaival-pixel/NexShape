@@ -1,9 +1,149 @@
-# NexShape — stack de produção (Coolify / Docker Compose)
-# Desenvolvimento local: use docker/compose.yaml (Laravel Sail) a partir de backend/ — ver docker/README.md
-#
-# Build context: raiz do monorepo (diretório pai deste arquivo).
+# NexShape — stack de produção (Coolify v4.7.x / Docker Compose)
+# Base directory Coolify: docker  |  Compose file: compose.production.yaml
+# Build context: raiz do monorepo (parent deste diretório).
+# Desenvolvimento local: docker/compose.yaml (Sail) — ver docker/README.md
 
 name: nexshape-production
+
+# Variáveis Laravel compartilhadas (php, queue, scheduler).
+# Referências ${VAR} aparecem no painel Coolify para cadastro manual.
+x-laravel-environment: &laravel-environment
+  APP_NAME: ${APP_NAME:-NexShape}
+  APP_ENV: ${APP_ENV:-production}
+  APP_KEY: "${APP_KEY:?Defina APP_KEY no ambiente Coolify}"
+  APP_DEBUG: ${APP_DEBUG:-false}
+  APP_URL: ${APP_URL:-https://nexshape.paivatech.com.br}
+  APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://nexshape.paivatech.com.br}
+  APP_BASE_PATH: ${APP_BASE_PATH:-}
+  APP_TIMEZONE: ${APP_TIMEZONE:-America/Sao_Paulo}
+  APP_VERSION: ${APP_VERSION:-1.0.0}
+  APP_LOCALE: ${APP_LOCALE:-pt_BR}
+  APP_FALLBACK_LOCALE: ${APP_FALLBACK_LOCALE:-pt_BR}
+  APP_FAKER_LOCALE: ${APP_FAKER_LOCALE:-pt_BR}
+  APP_MAINTENANCE_DRIVER: ${APP_MAINTENANCE_DRIVER:-file}
+
+  SYSTEM_LOGIN_URL: ${SYSTEM_LOGIN_URL:-https://app.nexshape.com.br/login}
+
+  DB_CONNECTION: ${DB_CONNECTION:-mysql}
+  DB_HOST: mysql
+  DB_PORT: ${DB_PORT:-3306}
+  DB_DATABASE: ${DB_DATABASE:-projetoacademia}
+  DB_USERNAME: ${DB_USERNAME:-nexshape}
+  DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no ambiente Coolify}
+
+  REDIS_CLIENT: ${REDIS_CLIENT:-phpredis}
+  REDIS_HOST: redis
+  REDIS_PORT: ${REDIS_PORT:-6379}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Defina REDIS_PASSWORD no ambiente Coolify}
+
+  SESSION_DRIVER: ${SESSION_DRIVER:-redis}
+  SESSION_LIFETIME: ${SESSION_LIFETIME:-120}
+  SESSION_ENCRYPT: ${SESSION_ENCRYPT:-true}
+  SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
+  SESSION_COOKIE: ${SESSION_COOKIE:-projetoacademia_sid}
+  SESSION_DOMAIN: ${SESSION_DOMAIN:-}
+  SESSION_PATH: ${SESSION_PATH:-/}
+
+  CACHE_STORE: ${CACHE_STORE:-redis}
+  QUEUE_CONNECTION: ${QUEUE_CONNECTION:-redis}
+  BROADCAST_CONNECTION: ${BROADCAST_CONNECTION:-log}
+  FILESYSTEM_DISK: ${FILESYSTEM_DISK:-public}
+
+  LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
+  LOG_STACK: ${LOG_STACK:-single}
+  LOG_LEVEL: ${LOG_LEVEL:-warning}
+
+  MAIL_MAILER: ${MAIL_MAILER:-smtp}
+  MAIL_SCHEME: ${MAIL_SCHEME:-tls}
+  MAIL_HOST: ${MAIL_HOST:-}
+  MAIL_PORT: ${MAIL_PORT:-587}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@nexshape.paivatech.com.br}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-NexShape}
+  MAIL_COPY_ADMIN: ${MAIL_COPY_ADMIN:-}
+  MAIL_COPY_FINANCE: ${MAIL_COPY_FINANCE:-}
+  MAIL_COPY_SUPPORT: ${MAIL_COPY_SUPPORT:-}
+  MAIL_COPY_BCC: ${MAIL_COPY_BCC:-}
+  MAIL_DEDUPE_SECONDS: ${MAIL_DEDUPE_SECONDS:-60}
+
+  MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+  MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+
+  PORTAL_CENTRAL_SSO_ENABLED: ${PORTAL_CENTRAL_SSO_ENABLED:-false}
+  PORTAL_CENTRAL_SSO_SECRET_KEY: ${PORTAL_CENTRAL_SSO_SECRET_KEY:-}
+  PORTAL_CENTRAL_SYSTEM_ID: ${PORTAL_CENTRAL_SYSTEM_ID:-}
+
+  FINANCE_HUB_READ_TOKEN: ${FINANCE_HUB_READ_TOKEN:-}
+
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_API_URL: ${OPENAI_API_URL:-}
+  OPENAI_MODEL: ${OPENAI_MODEL:-}
+  OPENAI_MODEL_MAIN: ${OPENAI_MODEL_MAIN:-gpt-4o}
+  OPENAI_MODEL_FAST: ${OPENAI_MODEL_FAST:-gpt-4o-mini}
+  OPENAI_WORKOUT_IMPORT_MODEL: ${OPENAI_WORKOUT_IMPORT_MODEL:-gpt-4o}
+  CHAT_FREE_DAILY_USER_MESSAGES: ${CHAT_FREE_DAILY_USER_MESSAGES:-8}
+  AI_STUDENT_MODULE_WRITES: ${AI_STUDENT_MODULE_WRITES:-false}
+  AI_BLOCK_MODIFY_PRESCRIBED_PLANS: ${AI_BLOCK_MODIFY_PRESCRIBED_PLANS:-true}
+  AI_LOG_RETENTION_DAYS: ${AI_LOG_RETENTION_DAYS:-90}
+
+  OMNI_WEBHOOK_SECRET: ${OMNI_WEBHOOK_SECRET:-}
+
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-}
+  GOOGLE_VISION_API_KEY: ${GOOGLE_VISION_API_KEY:-}
+
+  SANCTUM_TOKEN_EXPIRATION_DAYS: ${SANCTUM_TOKEN_EXPIRATION_DAYS:-30}
+  SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-}
+
+  SHOP_PUBLIC_COMPANY_ID: ${SHOP_PUBLIC_COMPANY_ID:-}
+  SHOP_CHECKOUT_REQUIRE_CPF: ${SHOP_CHECKOUT_REQUIRE_CPF:-false}
+  SHOP_CHECKOUT_REQUIRE_PHONE: ${SHOP_CHECKOUT_REQUIRE_PHONE:-true}
+
+  OPENFOODFACTS_BASE_URL: ${OPENFOODFACTS_BASE_URL:-https://world.openfoodfacts.org}
+  OPENFOODFACTS_MAX_REQUESTS_PER_MINUTE: ${OPENFOODFACTS_MAX_REQUESTS_PER_MINUTE:-30}
+  OPENFOODFACTS_CACHE_PRODUCT_TTL: ${OPENFOODFACTS_CACHE_PRODUCT_TTL:-3600}
+  OPENFOODFACTS_CACHE_SEARCH_TTL: ${OPENFOODFACTS_CACHE_SEARCH_TTL:-600}
+
+  PDF_HISTORICO_DISK: ${PDF_HISTORICO_DISK:-local}
+  PDF_HISTORICO_DIRECTORY: ${PDF_HISTORICO_DIRECTORY:-historico-pdfs}
+  PDF_VALIDATION_PATH: ${PDF_VALIDATION_PATH:-validar-documento}
+  PDF_DEFAULT_TTL_DAYS: ${PDF_DEFAULT_TTL_DAYS:-0}
+
+  WHATSAPP_DRIVER: ${WHATSAPP_DRIVER:-none}
+  WHATSAPP_API_URL: ${WHATSAPP_API_URL:-}
+  WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+  AWS_BUCKET: ${AWS_BUCKET:-}
+  AWS_USE_PATH_STYLE_ENDPOINT: ${AWS_USE_PATH_STYLE_ENDPOINT:-false}
+
+  BACKUP_NOTIFICATION_EMAIL: ${BACKUP_NOTIFICATION_EMAIL:-}
+  BACKUP_ARCHIVE_PASSWORD: ${BACKUP_ARCHIVE_PASSWORD:-}
+  BACKUP_DISK: ${BACKUP_DISK:-local}
+  AWS_BACKUP_ACCESS_KEY_ID: ${AWS_BACKUP_ACCESS_KEY_ID:-}
+  AWS_BACKUP_SECRET_ACCESS_KEY: ${AWS_BACKUP_SECRET_ACCESS_KEY:-}
+  AWS_BACKUP_REGION: ${AWS_BACKUP_REGION:-us-east-1}
+  AWS_BACKUP_BUCKET: ${AWS_BACKUP_BUCKET:-}
+
+  SENTRY_LARAVEL_DSN: ${SENTRY_LARAVEL_DSN:-}
+  SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+
+  BUG_SURGEON_AGENT_TOKEN: ${BUG_SURGEON_AGENT_TOKEN:-}
+  BUG_SURGEON_AUTO_DIAGNOSIS: ${BUG_SURGEON_AUTO_DIAGNOSIS:-true}
+  BUG_SURGEON_AUTO_SUBMIT: ${BUG_SURGEON_AUTO_SUBMIT:-true}
+  BUG_SURGEON_MIN_CONFIDENCE: ${BUG_SURGEON_MIN_CONFIDENCE:-80}
+  BUG_SURGEON_SYSTEM_USER_ID: ${BUG_SURGEON_SYSTEM_USER_ID:-}
+  BUG_SURGEON_AI_MODEL: ${BUG_SURGEON_AI_MODEL:-}
+
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+  OPERATIONAL_ALERT_EMAIL: ${OPERATIONAL_ALERT_EMAIL:-}
+
+  EMAIL_VERIFICATION_TOKEN_TTL_HOURS: ${EMAIL_VERIFICATION_TOKEN_TTL_HOURS:-24}
+  EMAIL_VERIFICATION_MAX_SENDS_PER_HOUR: ${EMAIL_VERIFICATION_MAX_SENDS_PER_HOUR:-3}
 
 services:
   web:
@@ -17,9 +157,17 @@ services:
         condition: service_healthy
     networks:
       - nexshape
-    # Coolify/Traefik encaminha HTTPS para este serviço; não publicar 80 no host.
+    volumes:
+      # Uploads servidos em /storage (alias nginx); somente leitura.
+      - nexshape-storage:/var/www/html/storage:ro
     expose:
       - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/up >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     logging:
       driver: json-file
       options:
@@ -33,9 +181,9 @@ services:
       target: php-runtime
     restart: unless-stopped
     environment:
-      # Serviços internos da stack (demais chaves via Coolify ou --env-file)
-      DB_HOST: mysql
-      REDIS_HOST: redis
+      <<: *laravel-environment
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
+      OPTIMIZE_ON_START: ${OPTIMIZE_ON_START:-true}
     volumes:
       - nexshape-storage:/var/www/html/storage
       - nexshape-bootstrap-cache:/var/www/html/bootstrap/cache
@@ -53,7 +201,7 @@ services:
       interval: 20s
       timeout: 5s
       retries: 5
-      start_period: 60s
+      start_period: 120s
     logging:
       driver: json-file
       options:
@@ -67,8 +215,8 @@ services:
       target: php-runtime
     restart: unless-stopped
     environment:
-      DB_HOST: mysql
-      REDIS_HOST: redis
+      <<: *laravel-environment
+      RUN_MIGRATIONS: "false"
       OPTIMIZE_ON_START: "false"
     command:
       - php
@@ -87,6 +235,12 @@ services:
         condition: service_healthy
     networks:
       - nexshape
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -q '[a]rtisan queue:work'"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 90s
     logging:
       driver: json-file
       options:
@@ -100,8 +254,8 @@ services:
       target: php-runtime
     restart: unless-stopped
     environment:
-      DB_HOST: mysql
-      REDIS_HOST: redis
+      <<: *laravel-environment
+      RUN_MIGRATIONS: "false"
       OPTIMIZE_ON_START: "false"
     command:
       - php
@@ -115,6 +269,12 @@ services:
         condition: service_healthy
     networks:
       - nexshape
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -q '[a]rtisan schedule:work'"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
     logging:
       driver: json-file
       options:

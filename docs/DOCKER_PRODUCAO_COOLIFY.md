@@ -54,31 +54,23 @@ Crie um recurso **Docker Compose** apontando para este repositório.
 | Campo Coolify | Valor |
 |---------------|-------|
 | **Git repository** | Repositório NexShape (branch abaixo) |
-| **Branch** | `homologacao` ou `main` (após merge desta stack) |
+| **Branch** | `main` |
 | **Build pack** | **Docker Compose** |
-| **Base directory** | `/` (raiz do monorepo) |
-| **Docker Compose location** | `docker/compose.production.yaml` |
+| **Base directory** | `docker` |
+| **Docker Compose location** | `compose.production.yaml` |
 | **Domínio público** | `nexshape.paivatech.com.br` |
 | **Serviço a publicar** | `web` |
 | **Porta interna do serviço** | `80` |
 | **HTTPS** | Ativado (Let's Encrypt via Coolify) |
-| **Environment** | Variáveis de `docker/env.production.example` (painel Coolify) |
-| **Compose env file** (opcional) | Montar `docker/.env.production` gerado no servidor |
+| **Environment** | Ver checklist [COOLIFY_VARIAVEIS_CHECKLIST.md](./COOLIFY_VARIAVEIS_CHECKLIST.md) |
+| **Compose env file** (opcional) | `docker/.env.production` (não versionado) |
+
+As chaves referenciadas em `docker/compose.production.yaml` (anchor `x-laravel-environment`) são detectadas pelo Coolify para cadastro manual.
 
 ### Variáveis obrigatórias mínimas (Coolify)
 
-Defina no ambiente do **projeto Compose** (substituem `${...}` no compose):
-
-- `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `REDIS_PASSWORD`
-- `APP_KEY` (copiar do ambiente legado na migração)
-- `APP_URL`, `APP_PUBLIC_URL`
-- `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` (pagamentos)
-- `OMNI_WEBHOOK_SECRET` (se omnichannel ativo)
-- `OPENAI_API_KEY` (IA)
-- `MAIL_*` (SMTP)
-- `PORTAL_CENTRAL_SSO_*`, `FINANCE_HUB_READ_TOKEN` conforme integrações ativas
-
-Demais chaves: ver `backend/.env.example` e `docker/env.production.example`.
+- `APP_KEY`, `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `REDIS_PASSWORD`
+- Produção: `APP_URL`, `APP_PUBLIC_URL`, SMTP, MP, IA conforme checklist completo.
 
 ### Pós-deploy (uma vez ou por release)
 
@@ -92,6 +84,22 @@ Demais chaves: ver `backend/.env.example` e `docker/env.production.example`.
 
 2. `php artisan storage:link` — feito no entrypoint se necessário.
 3. Smoke: `GET /up`, `GET /api/v1/health`, login admin, webhook MP sandbox.
+
+---
+
+## Cache de configuração partilhado (`nexshape-bootstrap-cache`)
+
+O serviço **`php`** executa `config:cache` na subida (`OPTIMIZE_ON_START=true`). **`queue`** e **`scheduler`** montam o mesmo volume e **não** reexecutam cache (`OPTIMIZE_ON_START=false`).
+
+| Risco | Mitigação |
+|-------|-----------|
+| Alteração de `.env` no Coolify sem recache | Reiniciar `php` ou `artisan config:clear` + `config:cache` no container php, depois reiniciar workers |
+| Ordem de subida | `queue`/`scheduler` dependem de `php` healthy |
+| Credenciais em imagem | Nenhum secret no Dockerfile; apenas variáveis em runtime |
+
+## Uploads e Nginx
+
+O serviço `web` monta `nexshape-storage` (read-only) e serve `/storage/` via alias para `storage/app/public`. O `php` mantém o volume read-write e corre `storage:link` no entrypoint.
 
 ---
 
@@ -137,6 +145,15 @@ find "$DEST" -mtime +14 -delete
 O agendador executa `backup:run` diariamente (`routes/console.php`). Com `BACKUP_DISK=local`, arquivos ficam em `storage/app`; para **S3 futuro**, configure `AWS_BACKUP_*` e `BACKUP_DISK=s3` sem alterar o compose.
 
 Documentação relacionada: [DEPLOY_NEXSHAPE.md](./DEPLOY_NEXSHAPE.md) §8, [RTO_RPO_NEXSHAPE.md](./RTO_RPO_NEXSHAPE.md).
+
+---
+
+## Rollback (release anterior)
+
+1. No Coolify, reverter o deploy para o commit/imagem anterior (ou fixar tag de imagem).
+2. **Não** executar `migrate:rollback` em produção sem análise; se a release nova aplicou migrations, restaure backup de BD **anterior** à migration ou mantenha schema compatível com código antigo.
+3. Limpar `bootstrap/cache` se variáveis de ambiente mudaram entre releases: `docker compose exec php php artisan config:clear`.
+4. Validar `GET /up` e filas (`queue:work` nos logs).
 
 ---
 

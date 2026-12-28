@@ -43,6 +43,7 @@ LABEL org.opencontainers.image.title="NexShape PHP" \
       org.opencontainers.image.description="Laravel NexShape — PHP-FPM (produção)"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    gosu \
     curl \
     ca-certificates \
     libcurl4-openssl-dev \
@@ -84,7 +85,8 @@ COPY --from=vendor --chown=www-data:www-data /app /var/www/html
 RUN mkdir -p storage/framework/{cache,sessions,views,testing} storage/logs bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache
 
-USER www-data
+# Entrypoint ajusta permissões de volumes montados e executa FPM/workers como www-data.
+USER root
 
 EXPOSE 9000
 
