@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Controller;
 use App\Services\SystemErrorFingerprintService;
 use App\Models\Muscle;
 use App\Models\MuscleGroup;

@@ -41,6 +41,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,8 @@ import br.com.nexshape.academia.BuildConfig
 import br.com.nexshape.academia.data.api.OnboardingProfileRequest
 import br.com.nexshape.academia.data.repository.AuthRepository
 import br.com.nexshape.academia.security.BiometricHelper
+import br.com.nexshape.academia.ui.navigation.ResetPasswordDeepLink
+import br.com.nexshape.academia.ui.navigation.ResetPasswordPayload
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
@@ -89,6 +92,11 @@ fun LoginScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var showingForgotPassword by remember { mutableStateOf(false) }
+    var resetPasswordPayload by remember { mutableStateOf<ResetPasswordPayload?>(null) }
+    val pendingResetLink = ResetPasswordDeepLink.pending
+    LaunchedEffect(pendingResetLink) {
+        ResetPasswordDeepLink.consume()?.let { resetPasswordPayload = it }
+    }
     val biometricLoginAvailable = activity != null &&
         BiometricHelper.canAuthenticate(activity) &&
         authRepository.hasSavedToken()
@@ -501,6 +509,21 @@ fun LoginScreen(
                 fieldColor = fieldColor,
                 brandGreen = brandGreen,
                 onDismiss = { showingForgotPassword = false },
+            )
+        }
+
+        resetPasswordPayload?.let { payload ->
+            ResetPasswordDialog(
+                payload = payload,
+                authRepository = authRepository,
+                neonGreen = neonGreen,
+                fieldColor = fieldColor,
+                brandGreen = brandGreen,
+                onDismiss = { resetPasswordPayload = null },
+                onSuccess = {
+                    resetPasswordPayload = null
+                    notice = "Senha redefinida com sucesso. Faca login com a nova senha."
+                },
             )
         }
     }
@@ -1026,6 +1049,96 @@ private fun ForgotPasswordDialog(
                 message?.let {
                     Spacer(Modifier.height(10.dp))
                     Text(it, color = Color(0xFF047857), fontSize = 13.sp)
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ResetPasswordDialog(
+    payload: ResetPasswordPayload,
+    authRepository: AuthRepository,
+    neonGreen: Color,
+    fieldColor: Color,
+    brandGreen: Color,
+    onDismiss: () -> Unit,
+    onSuccess: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var passwordConfirmation by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!loading) onDismiss() },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val validationError = passwordStrengthError(password)
+                        ?: if (password != passwordConfirmation) "As senhas nao coincidem." else null
+                    if (validationError != null) {
+                        error = validationError
+                        return@TextButton
+                    }
+                    loading = true
+                    error = null
+                    scope.launch {
+                        authRepository.resetPassword(
+                            token = payload.token,
+                            email = payload.email,
+                            password = password,
+                            passwordConfirmation = passwordConfirmation,
+                        ).onSuccess { onSuccess() }
+                            .onFailure { error = it.message }
+                        loading = false
+                    }
+                },
+                enabled = !loading,
+            ) {
+                Text(
+                    text = if (loading) "Salvando..." else "Redefinir senha",
+                    color = neonGreen,
+                    fontWeight = FontWeight.Black,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !loading) {
+                Text("Voltar", color = Color(0xFF6B7280), fontWeight = FontWeight.Black)
+            }
+        },
+        title = { Text("Nova senha", fontWeight = FontWeight.Black) },
+        text = {
+            Column {
+                Text(
+                    text = "Conta: ${payload.email}",
+                    color = Color(0xFF4B5563),
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                RegisterField(
+                    label = "Nova senha",
+                    value = password,
+                    onValueChange = { password = it },
+                    fieldColor = fieldColor,
+                    brandGreen = brandGreen,
+                    keyboardType = KeyboardType.Password,
+                    password = true,
+                )
+                RegisterField(
+                    label = "Confirmar senha",
+                    value = passwordConfirmation,
+                    onValueChange = { passwordConfirmation = it },
+                    fieldColor = fieldColor,
+                    brandGreen = brandGreen,
+                    keyboardType = KeyboardType.Password,
+                    password = true,
+                )
+                error?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
                 }
             }
         },

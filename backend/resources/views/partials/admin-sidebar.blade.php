@@ -271,6 +271,7 @@
                 <li x-show="isVisible('Resgates')"><a href="{{ route('admin.representatives.withdrawals') }}" class="submenu-link flex items-center px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest {{ request()->routeIs('admin.representatives.withdrawals') ? 'active' : 'text-zinc-600 hover:text-white' }}">Resgates</a></li>
                 <li x-show="isVisible('Relatórios')"><a href="{{ route('admin.financial.reports') }}" class="submenu-link flex items-center px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest {{ request()->routeIs('admin.financial.reports') ? 'active' : 'text-zinc-600 hover:text-white' }}">Relatórios Financeiros</a></li>
                 <li x-show="isVisible('Webhooks')"><a href="{{ route('admin.settings.payments.webhooks') }}" class="submenu-link flex items-center px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest {{ request()->routeIs('admin.settings.payments.webhooks') ? 'active' : 'text-zinc-600 hover:text-white' }}">Inspecionador de Webhooks</a></li>
+                <li><a href="{{ route('admin.shop.products.index') }}" class="submenu-link flex items-center px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest {{ request()->routeIs('admin.shop.*') ? 'active' : 'text-zinc-600 hover:text-white' }}">Loja pública</a></li>
             </ul>
         </div>
 

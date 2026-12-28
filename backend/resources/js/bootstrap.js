@@ -4,9 +4,10 @@ window.axios = axios;
 window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 
 /**
- * Echo exposes an expressive API for subscribing to channels and listening
- * for events that are broadcast by Laravel. Echo and event broadcasting
- * allow your team to quickly build robust real-time web applications.
+ * Echo / Reverb — só com broadcast ativo (evita WebSocket sem php artisan reverb:start).
  */
+const broadcastDriver = import.meta.env.VITE_BROADCAST_CONNECTION ?? 'log';
 
-import './echo';
+if (broadcastDriver === 'reverb' && import.meta.env.VITE_REVERB_APP_KEY) {
+    import('./echo');
+}

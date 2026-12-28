@@ -1,18 +1,30 @@
-# Checklist executável — Testes finais do perfil Aluno
+﻿# Checklist executável — Testes finais do perfil Aluno
 
 Use este documento junto com o plano completo de QA. Rotas reais do NexShape já estão preenchidas.
+
+**Ambiente local (setup):** veja [DESENVOLVIMENTO_LOCAL.md](./DESENVOLVIMENTO_LOCAL.md).
 
 **Ambiente:** Homologação / Local  
 **Versão:** _(preencher)_  
 **Responsável:** _(preencher)_  
 **Data:** _(preencher)_
 
+**Status roadmap (2026-10-02):**
+
+| Fase | Estado | Documentação |
+|------|--------|--------------|
+| **Fase 0** — MP, OpenAI, Google OAuth, SMTP | **Postergada** (antes do go-live comercial) | `docs/STATUS_ALUNO_2026-10-01.md` § Fase 0 |
+| **Fase 1** — Paridade Android (8 entregas) | **Implementada** — QA pendente | `android/MANUAL_TEST_PLAN.md` § A7 |
+| **Fase 2+** | Pendente | Matriz STATUS #30, #73, etc. |
+
+Homologação **pode avançar sem Fase 0** para fluxos que não dependem de gateway/IA/e-mail (treino, nutrição manual, hidratação, suplementos, grupos, comunidade, documentos, portal paciente).
+
 ---
 
 ## Preparação (executar uma vez)
 
 ```powershell
-cd c:\Projetos\PaivatechSolutions\NexShape
+cd C:\Projetos\NexShape
 .\scripts\qa-aluno-setup.ps1 -RunSmoke
 cd backend
 php artisan serve --host=0.0.0.0 --port=8000

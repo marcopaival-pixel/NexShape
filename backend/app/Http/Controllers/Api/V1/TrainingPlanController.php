@@ -75,6 +75,13 @@ class TrainingPlanController extends Controller
             return response()->json(['message' => 'Seu plano atual não permite a criação de planilhas de treino.'], 403);
         }
 
+        $maxWorkouts = $user->getPlanLimit('max_workouts');
+        if ($maxWorkouts > 0 && $user->trainingPlans()->count() >= $maxWorkouts) {
+            return response()->json([
+                'message' => "Você atingiu o limite de {$maxWorkouts} planos de treino do seu plano atual.",
+            ], 403);
+        }
+
         $this->normalizeMultipartPayload($request);
         $validated = $this->validatePlanPayload($request);
         $targetPhotos = $this->validateAndStoreTargetPhotos($request);

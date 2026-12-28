@@ -205,6 +205,14 @@ class NutritionRepository {
             }
         }
 
+    suspend fun searchFood(query: String) = withContext(Dispatchers.IO) {
+        FoodLookupRepository().search(query)
+    }
+
+    suspend fun loadFoodProduct(code: String) = withContext(Dispatchers.IO) {
+        FoodLookupRepository().product(code)
+    }
+
     suspend fun deleteEntry(id: Int): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             ApiClient.api().deleteFoodEntry(id)
@@ -258,6 +266,26 @@ class NutritionRepository {
             Unit
         }
     }
+
+    suspend fun updateHydrationSettings(
+        waterTargetMl: Int? = null,
+        isWaterTargetAuto: Boolean? = null,
+        climate: String? = null,
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            ApiClient.api().updateHydrationSettings(
+                br.com.nexshape.academia.data.api.HydrationSettingsRequest(
+                    waterTargetMl = waterTargetMl,
+                    isWaterTargetAuto = isWaterTargetAuto,
+                    climate = climate,
+                ),
+            ).data
+        }
+    }
+
+    suspend fun hydrationReports(days: Int = 7) = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().hydrationReports(days).data }
+    }
 }
 
 class ChatRepository {
@@ -274,7 +302,30 @@ class AiCreditsRepository {
     suspend fun balance() = withContext(Dispatchers.IO) {
         runCatching { ApiClient.api().aiCredits().data }
     }
+
+    suspend fun packages() = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().aiCreditPackages().data }
+    }
+
+    suspend fun checkout(packageId: Int) = withContext(Dispatchers.IO) {
+        runCatching {
+            ApiClient.api().aiCreditCheckout(
+                br.com.nexshape.academia.data.api.AiCreditCheckoutRequest(packageId),
+            ).data
+        }
+    }
 }
+
+class FoodLookupRepository {
+    suspend fun search(query: String) = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().searchFood(query.trim()) }
+    }
+
+    suspend fun product(code: String) = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().foodProduct(code) }
+    }
+}
+
 
 class OfflineSyncRepository(context: Context) {
     private val dao = AppDatabase.get(context).pendingSyncDao()
@@ -308,6 +359,10 @@ class EvolutionRepository {
 
     suspend fun assessmentSummary() = withContext(Dispatchers.IO) {
         runCatching { ApiClient.api().assessmentSummary().data }
+    }
+
+    suspend fun downloadAssessmentPdf(id: Int) = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().downloadAssessmentPdf(id) }
     }
 
     suspend fun createAssessment(request: br.com.nexshape.academia.data.api.CreateAssessmentRequest) =
@@ -611,6 +666,32 @@ class CommunityRepository {
                 br.com.nexshape.academia.data.api.CreateCommunityCommentRequest(content),
             ).data.comment
         }
+    }
+
+    suspend fun react(type: String, id: Int, emoji: String) = withContext(Dispatchers.IO) {
+        runCatching {
+            ApiClient.api().reactCommunity(
+                type,
+                id,
+                br.com.nexshape.academia.data.api.CommunityReactRequest(emoji),
+            ).data
+        }
+    }
+}
+
+class SupplementsRepository {
+    suspend fun list() = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().supplements().data.supplements }
+    }
+
+    suspend fun logTaken(id: Int) = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().logSupplement(id).data }
+    }
+}
+
+class CommunicationGroupsRepository {
+    suspend fun list() = withContext(Dispatchers.IO) {
+        runCatching { ApiClient.api().communicationGroups().data.groups }
     }
 }
 

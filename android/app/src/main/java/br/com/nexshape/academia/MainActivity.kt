@@ -20,6 +20,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import android.content.Context
 import br.com.nexshape.academia.ui.navigation.NexShapeApp
+import br.com.nexshape.academia.ui.navigation.ResetPasswordDeepLink
 import br.com.nexshape.academia.ui.navigation.SubscriptionDeepLink
 import br.com.nexshape.academia.ui.theme.NexShapeTheme
 import br.com.nexshape.academia.data.repository.AuthRepository // Assumindo que existe
@@ -31,6 +32,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         SubscriptionDeepLink.handleIntent(intent)
+        ResetPasswordDeepLink.handleIntent(intent)
         setContent {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val permissionLauncher = rememberLauncherForActivityResult(
@@ -76,6 +78,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         SubscriptionDeepLink.handleIntent(intent)
+        ResetPasswordDeepLink.handleIntent(intent)
     }
 
     private fun requireBiometricAuth() {

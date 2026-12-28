@@ -29,11 +29,20 @@ jobs:
           extensions: mbstring, pdo_sqlite, openssl, curl, fileinfo, zip, xml
           coverage: none
 
+      - name: Prepare Laravel directories
+        run: |
+          mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/framework/testing
+          mkdir -p storage/logs bootstrap/cache
+
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist
 
       - name: Run PHPUnit
         run: php artisan test
+
+      - name: Composer security audit
+        continue-on-error: true
+        run: composer audit --no-dev
 
   frontend-build:
     runs-on: ubuntu-latest

@@ -1,0 +1,22 @@
+<?php
+$base = dirname(__DIR__);
+require $base . '/vendor/autoload.php';
+$app = require $base . '/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$secret = 'dev_suite_nexshape_fitness_secret_32ch';
+$payload = ['uid'=>'1','email'=>'master@academia.com','name'=>'Master','role'=>'admin','target'=>'x','exp'=>time()+120];
+$hdr = rtrim(strtr(base64_encode(json_encode(['alg'=>'HS256','typ'=>'JWT'])), '+/', '-_'), '=');
+$body = rtrim(strtr(base64_encode(json_encode($payload)), '+/', '-_'), '=');
+$signed = $hdr.'.'.$body;
+$sig = rtrim(strtr(base64_encode(hash_hmac('sha256', $signed, $secret, true)), '+/', '-_'), '=');
+$token = $signed.'.'.$sig;
+$url = 'http://127.0.0.1:8000/auth/sso?token='.urlencode($token);
+$ch = curl_init($url);
+curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER=>true, CURLOPT_FOLLOWLOCATION=>false, CURLOPT_HEADER=>true, CURLOPT_TIMEOUT=>15]);
+$resp = curl_exec($ch);
+$code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$loc = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+curl_close($ch);
+echo "HTTP $code\nLocation: $loc\n";
+preg_match_all('/^Set-Cookie:\s*([^\r\n]+)/mi', $resp, $cookies);
+echo 'Cookies: '.count($cookies[1])."\n";

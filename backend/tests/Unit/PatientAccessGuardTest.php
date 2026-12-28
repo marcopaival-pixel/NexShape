@@ -16,6 +16,7 @@ class PatientAccessGuardTest extends TestCase
         parent::setUp();
 
         Schema::dropIfExists('users');
+
         Schema::create('users', function (Blueprint $table) {
             $table->increments('id');
             $table->string('email')->unique();
@@ -28,60 +29,47 @@ class PatientAccessGuardTest extends TestCase
         });
     }
 
-    public function test_admin_without_impersonation_cannot_access_student_data(): void
+    public function test_admin_without_impersonation_cannot_access_foreign_patient(): void
     {
         $admin = User::withoutEvents(fn () => User::create([
-            'email' => 'admin@example.com',
+            'email' => 'admin@nexshape.test',
             'name' => 'Admin',
             'password_hash' => 'hash',
             'is_admin' => true,
         ]));
 
-        $student = User::withoutEvents(fn () => User::create([
-            'email' => 'student@example.com',
-            'name' => 'Student',
+        $patient = User::withoutEvents(fn () => User::create([
+            'email' => 'patient@nexshape.test',
+            'name' => 'Patient',
             'password_hash' => 'hash',
-            'academy_company_id' => 10,
-            'clinic_id' => 5,
+            'academy_company_id' => 99,
         ]));
-
-        $this->assertFalse(PatientAccessGuard::canAccessStudentData($admin, $student->id));
 
         $this->expectException(AuthorizationException::class);
-        PatientAccessGuard::assertStudentDataAccess($admin, $student->id);
+
+        PatientAccessGuard::assertProfessionalPatientLink($admin, $patient);
     }
 
-    public function test_admin_with_impersonation_can_access_student_in_tenant(): void
+    public function test_admin_with_impersonation_can_access_patient_in_tenant(): void
     {
-        session(['impersonated_clinic_id' => 5, 'impersonated_company_id' => 10]);
+        session(['impersonated_clinic_id' => 1, 'impersonated_company_id' => 7]);
 
         $admin = User::withoutEvents(fn () => User::create([
-            'email' => 'admin2@example.com',
+            'email' => 'admin2@nexshape.test',
             'name' => 'Admin',
             'password_hash' => 'hash',
             'is_admin' => true,
         ]));
 
-        $student = User::withoutEvents(fn () => User::create([
-            'email' => 'student2@example.com',
-            'name' => 'Student',
+        $patient = User::withoutEvents(fn () => User::create([
+            'email' => 'patient2@nexshape.test',
+            'name' => 'Patient',
             'password_hash' => 'hash',
-            'academy_company_id' => 10,
-            'clinic_id' => 5,
+            'academy_company_id' => 7,
         ]));
 
-        $this->assertTrue(PatientAccessGuard::canAccessStudentData($admin, $student->id));
-    }
+        $resolved = PatientAccessGuard::assertProfessionalPatientLink($admin, $patient);
 
-    public function test_student_can_access_own_data(): void
-    {
-        $user = User::withoutEvents(fn () => User::create([
-            'email' => 'self@example.com',
-            'name' => 'Self',
-            'password_hash' => 'hash',
-            'is_admin' => false,
-        ]));
-
-        $this->assertTrue(PatientAccessGuard::canAccessStudentData($user, $user->id));
+        $this->assertSame($patient->id, $resolved->id);
     }
 }

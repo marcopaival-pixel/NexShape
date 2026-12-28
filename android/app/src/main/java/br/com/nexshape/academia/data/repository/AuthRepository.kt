@@ -8,6 +8,7 @@ import br.com.nexshape.academia.data.api.LoginRequest
 import br.com.nexshape.academia.data.api.OnboardingProfileRequest
 import br.com.nexshape.academia.data.api.ProfileDto
 import br.com.nexshape.academia.data.api.RegisterRequest
+import br.com.nexshape.academia.data.api.ResetPasswordRequest
 import br.com.nexshape.academia.data.api.UpdateProfileRequest
 import br.com.nexshape.academia.data.local.TokenStore
 import br.com.nexshape.academia.push.PushTokenManager
@@ -120,6 +121,26 @@ class AuthRepository(
     suspend fun forgotPassword(email: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             ApiClient.api().forgotPassword(ForgotPasswordRequest(email.trim())).message
+        }.recoverCatching { error ->
+            throw mapRegisterError(error)
+        }
+    }
+
+    suspend fun resetPassword(
+        token: String,
+        email: String,
+        password: String,
+        passwordConfirmation: String,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            ApiClient.api().resetPassword(
+                ResetPasswordRequest(
+                    token = token.trim(),
+                    email = email.trim(),
+                    password = password,
+                    passwordConfirmation = passwordConfirmation,
+                ),
+            ).message
         }.recoverCatching { error ->
             throw mapRegisterError(error)
         }

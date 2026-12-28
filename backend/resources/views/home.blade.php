@@ -354,7 +354,15 @@
             </div>
         </div>
     </section>
+
+    <!-- Paiva Tech Credit -->
+    <div class="text-center pt-8 pb-12">
+        <p class="text-zinc-500 text-[10px] uppercase font-bold tracking-widest opacity-50">
+            NexShape é uma solução da <a href="http://localhost:3000/" target="_blank" class="hover:text-emerald-500 transition-colors underline">Paiva Tech</a>
+        </p>
+    </div>
 </div>
+
 
 {{-- CSS 3D Globe: zero dependências externas --}}
 

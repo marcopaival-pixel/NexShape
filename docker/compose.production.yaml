@@ -1,0 +1,190 @@
+# NexShape — stack de produção (Coolify / Docker Compose)
+# Desenvolvimento local: use docker/compose.yaml (Laravel Sail) a partir de backend/ — ver docker/README.md
+#
+# Build context: raiz do monorepo (diretório pai deste arquivo).
+
+name: nexshape-production
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: docker/production/Dockerfile
+      target: nginx-runtime
+    restart: unless-stopped
+    depends_on:
+      php:
+        condition: service_healthy
+    networks:
+      - nexshape
+    # Coolify/Traefik encaminha HTTPS para este serviço; não publicar 80 no host.
+    expose:
+      - "80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  php:
+    build:
+      context: ..
+      dockerfile: docker/production/Dockerfile
+      target: php-runtime
+    restart: unless-stopped
+    environment:
+      # Serviços internos da stack (demais chaves via Coolify ou --env-file)
+      DB_HOST: mysql
+      REDIS_HOST: redis
+    volumes:
+      - nexshape-storage:/var/www/html/storage
+      - nexshape-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - nexshape
+    expose:
+      - "9000"
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  queue:
+    build:
+      context: ..
+      dockerfile: docker/production/Dockerfile
+      target: php-runtime
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      REDIS_HOST: redis
+      OPTIMIZE_ON_START: "false"
+    command:
+      - php
+      - artisan
+      - queue:work
+      - redis
+      - --sleep=3
+      - --tries=3
+      - --max-time=3600
+      - --queue=default,pdf,webhooks,ai
+    volumes:
+      - nexshape-storage:/var/www/html/storage
+      - nexshape-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+    networks:
+      - nexshape
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  scheduler:
+    build:
+      context: ..
+      dockerfile: docker/production/Dockerfile
+      target: php-runtime
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      REDIS_HOST: redis
+      OPTIMIZE_ON_START: "false"
+    command:
+      - php
+      - artisan
+      - schedule:work
+    volumes:
+      - nexshape-storage:/var/www/html/storage
+      - nexshape-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+    networks:
+      - nexshape
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max_connections=200
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-projetoacademia}
+      MYSQL_USER: ${DB_USERNAME:-nexshape}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no ambiente Coolify}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Defina MYSQL_ROOT_PASSWORD no ambiente Coolify}
+    volumes:
+      - nexshape-mysql:/var/lib/mysql
+    networks:
+      - nexshape
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:?Defina REDIS_PASSWORD no ambiente Coolify}
+    volumes:
+      - nexshape-redis:/data
+    networks:
+      - nexshape
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Defina REDIS_PASSWORD no ambiente Coolify}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  nexshape:
+    driver: bridge
+
+volumes:
+  nexshape-mysql:
+    driver: local
+  nexshape-redis:
+    driver: local
+  nexshape-storage:
+    driver: local
+  nexshape-bootstrap-cache:
+    driver: local

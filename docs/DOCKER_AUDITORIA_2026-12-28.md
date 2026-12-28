@@ -1,0 +1,113 @@
+# Auditoria Docker — NexShape (2026-12-28)
+
+## 1. Estrutura do repositório
+
+| Caminho | Papel |
+|---------|--------|
+| `backend/` | Laravel **11.31**, PHP **^8.2**, API + painel |
+| `android/` | Cliente mobile Kotlin |
+| `docker/` | Compose Sail + stack produção |
+| `ai-orchestrator/` | Placeholder (IA no `backend/`) |
+
+Raiz `package.json` apenas encaminha `npm run build` → `backend/`.
+
+## 2. Dependências runtime
+
+### PHP (`backend/composer.json`)
+
+- **PHP:** ^8.2 (CI: 8.2; Sail local: runtime **8.5**)
+- **Extensões implícitas:** `pdo_mysql`, `mbstring`, `openssl`, `curl`, `fileinfo`, `zip`, `xml`, `json`, `gd`, `intl`, `bcmath`, `pcntl`, `redis` (phpredis)
+- Pacotes relevantes: `dompdf`, `endroid/qr-code`, `google/apiclient`, `openai-php/client`, `league/flysystem-aws-s3-v3`, `sentry/sentry-laravel`, `spatie/laravel-backup`, `laravel/reverb` (opcional), `laravel/pulse`
+
+### Node (`backend/package.json`)
+
+- Vite **^6**, Tailwind 3; build: `vite build` → `public/build/`
+
+## 3. Docker existente antes desta entrega
+
+| Artefacto | Estado |
+|-----------|--------|
+| `docker/compose.yaml` | Sail — **preservado** |
+| Dockerfiles produção | **Inexistentes** — criados em `docker/production/` |
+| `backend/.env.example.production` | Template legado VM/Apache — mantido; complementado por `docker/env.production.example` |
+
+### Observação Sail
+
+`docker/compose.yaml` referencia paths relativos a `backend/` (vendor Sail, volume `.`). Executar a partir de `backend/` com `-f ../docker/compose.yaml` (ver [docker/README.md](../docker/README.md)).
+
+## 4. Meilisearch
+
+- Presente apenas no Compose Sail.
+- **Nenhuma** referência Scout/Meilisearch no código.
+- **Removido** da stack produção.
+
+## 5. Filas e scheduler
+
+- Padrão dev: `QUEUE_CONNECTION=database`; produção recomendada: **redis**.
+- Jobs `ShouldQueue`: PDF, Omni, evolution report, faturas, Bug Surgeon, etc.
+- `routes/console.php`: backup Spatie, créditos IA, purge logs, comissões, `pulse:work`.
+- Supervisor exemplo: filas `default,pdf,webhooks,ai` — replicado no serviço `queue`.
+
+## 6. Integrações preservadas (via `.env`)
+
+Mercado Pago, OpenAI, SMTP, Google OAuth/Vision, Portal Central SSO, Finance Hub, Sanctum/mobile, Asaas, omnichannel — todas mapeadas em `docker/env.production.example` / `backend/.env.example`.
+
+## 7. Ficheiros criados / alterados nesta entrega
+
+### Criados
+
+| Ficheiro |
+|----------|
+| `docker/compose.production.yaml` |
+| `docker/production/Dockerfile` |
+| `docker/production/docker-entrypoint.sh` |
+| `docker/production/nginx/default.conf` |
+| `docker/production/php/conf.d/99-nexshape.ini` |
+| `docker/production/php/php-fpm.d/zz-docker.conf` |
+| `docker/env.production.example` |
+| `docker/README.md` |
+| `docs/DOCKER_PRODUCAO_COOLIFY.md` |
+| `docs/DOCKER_AUDITORIA_2026-12-28.md` |
+
+### Alterados
+
+Nenhum ficheiro pré-existente foi modificado (incl. `docker/compose.yaml`).
+
+## 8. Estado da validação
+
+| Verificação | Resultado |
+|-------------|-----------|
+| Análise estática compose/Dockerfile | Feito (revisão manual) |
+| `docker compose config` | **OK** (com `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `REDIS_PASSWORD` definidos) |
+| `docker compose build` | **Pendente** — Docker daemon indisponível neste ambiente |
+| `composer validate` | **OK** |
+| `npm ci` + `npm run build` | **OK** (Vite 6, `public/build/`) |
+| `php artisan test` | **OK** — 113 testes passaram |
+| `php artisan schedule:work` | **OK** — comando registado (Laravel 11) |
+| Deploy Coolify | **Não executado** (por requisito) |
+
+### Comandos recomendados antes do go-live
+
+```powershell
+cd C:\Projetos\NexShape\backend
+composer test
+npm ci
+npm run build
+composer audit --no-dev
+```
+
+```bash
+docker compose -f docker/compose.production.yaml config
+docker compose -f docker/compose.production.yaml build
+```
+
+## 9. Riscos residuais
+
+1. **Volume `storage`:** substitui o diretório `storage/` da imagem — diretórios `framework/` devem existir na primeira subida (entrypoint não recria todos); se falhar, criar subpastas no volume ou ajustar entrypoint na homologação.
+2. **Config cache partilhada** via volume `bootstrap/cache` entre php/queue/scheduler — após mudança de `.env`, reiniciar serviços PHP ou limpar cache.
+3. **MYSQL healthcheck** com password em linha de comando — aceitável em rede interna Docker.
+4. **Sail 8.5 vs produção 8.2** — intencional alinhamento com CI; smoke em homologação.
+
+---
+
+*Entrega preparatória — sem alteração de produção, DNS ou secrets no Git.*

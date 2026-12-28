@@ -90,6 +90,16 @@ return [
         'key' => env('GOOGLE_VISION_API_KEY'),
     ],
 
+        'portal_central' => [
+        'enabled' => filter_var(env('PORTAL_CENTRAL_SSO_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'sso_secret_key' => env('PORTAL_CENTRAL_SSO_SECRET_KEY', ''),
+        'system_id' => env('PORTAL_CENTRAL_SYSTEM_ID', ''),
+    ],
+
+    'finance_hub' => [
+        'read_token' => env('FINANCE_HUB_READ_TOKEN'),
+    ],
+
     'bug_surgeon' => [
         'agent_token' => env('BUG_SURGEON_AGENT_TOKEN'),
         'queue' => env('BUG_SURGEON_QUEUE', 'default'),
