@@ -1,0 +1,33 @@
+# Docker — NexShape
+
+## Desenvolvimento local (Laravel Sail)
+
+O ficheiro `compose.yaml` segue o template oficial do **Laravel Sail** (PHP **8.5**, MySQL **8.4**, Redis, Meilisearch, Mailpit, Selenium).
+
+**Importante:** os paths do `compose.yaml` (`./vendor/laravel/sail`, volume `.:/var/www/html`) assumem execução a partir de **`backend/`** com Sail instalado:
+
+```powershell
+cd C:\Projetos\NexShape\backend
+composer install
+# Opcional: php artisan sail:install já copia compose; aqui usamos o do monorepo:
+docker compose -f ..\docker\compose.yaml up -d
+```
+
+Ajuste variáveis em `backend/.env` (`DB_HOST=mysql`, `REDIS_HOST=redis`, etc.).
+
+| Serviço | Uso dev |
+|---------|---------|
+| Meilisearch | Incluído no Sail; **não há uso no código Laravel** (sem Scout/Meilisearch). |
+| Mailpit / Selenium / Xdebug | Apenas desenvolvimento |
+
+Alternativa sem Docker: [docs/DESENVOLVIMENTO_LOCAL.md](../docs/DESENVOLVIMENTO_LOCAL.md).
+
+## Produção (Coolify / VPS)
+
+| Artefacto | Descrição |
+|-----------|-----------|
+| [compose.production.yaml](./compose.production.yaml) | Stack Nginx + PHP-FPM + MySQL + Redis + fila + scheduler |
+| [production/Dockerfile](./production/Dockerfile) | Build multi-stage (npm + composer `--no-dev`) |
+| [env.production.example](./env.production.example) | Modelo de variáveis (copiar para `.env.production`) |
+
+Documentação operacional: [docs/DOCKER_PRODUCAO_COOLIFY.md](../docs/DOCKER_PRODUCAO_COOLIFY.md).
