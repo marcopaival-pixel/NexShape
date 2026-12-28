@@ -2,7 +2,9 @@
 
 Cadastre no recurso **Docker Compose** (ambiente do projeto). O ficheiro `docker/compose.production.yaml` referencia estas chaves via `${VAR}` para o Coolify listá-las automaticamente.
 
-**Serviços consumidores:** `php`, `queue` e `scheduler` partilham o anchor `x-laravel-environment`. `mysql` e `redis` usam apenas credenciais de infra. `web` (Nginx) não recebe variáveis Laravel.
+**Serviços consumidores:** `php`, `queue`, `scheduler` e `reverb` partilham o anchor `x-laravel-environment`. `mysql` e `redis` usam apenas credenciais de infra. `web` (Nginx) não recebe variáveis Laravel.
+
+**Release:** `NEXSHAPE_IMAGE_TAG` (ex. git SHA), opcional `NEXSHAPE_PHP_IMAGE` / `NEXSHAPE_WEB_IMAGE` do GHCR — [PRODUCAO_REQUISITOS_INFRA.md](./PRODUCAO_REQUISITOS_INFRA.md).
 
 ---
 
@@ -52,6 +54,15 @@ Cadastre no recurso **Docker Compose** (ambiente do projeto). O ficheiro `docker
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET` | S3 uploads/backups | php, queue, scheduler |
 | `BACKUP_DISK`, `BACKUP_ARCHIVE_PASSWORD`, `BACKUP_NOTIFICATION_EMAIL` | Spatie Backup | php, queue, scheduler |
 | `AWS_BACKUP_*` | Backup em S3 | php, queue, scheduler |
+
+## Broadcasting (se tempo real ativo)
+
+| Variável | Finalidade | Consumidores |
+|----------|------------|--------------|
+| `BROADCAST_CONNECTION` | `log` (padrão) ou `reverb` | php, queue, scheduler, reverb |
+| `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` | Credenciais Reverb | idem |
+| `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME` | Clientes (HTTPS/WSS) | idem |
+| `REVERB_SERVER_PORT` | Porta interna (8080) | reverb |
 
 ## Operacional / bootstrap (php)
 

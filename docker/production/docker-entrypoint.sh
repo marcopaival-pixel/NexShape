@@ -100,4 +100,27 @@ if [ "${1:-}" = "php-fpm" ]; then
     bootstrap_app
 fi
 
+worker_heartbeat_loop() {
+    role="$1"
+    interval="${WORKER_HEARTBEAT_INTERVAL:-30}"
+    (
+        while true; do
+            php artisan "nexshape:worker-heartbeat" "$role" --no-interaction 2>/dev/null || true
+            sleep "$interval"
+        done
+    ) &
+}
+
+case "${1:-}:${2:-}:${3:-}" in
+    php:artisan:queue:work)
+        worker_heartbeat_loop queue
+        ;;
+    php:artisan:schedule:work)
+        worker_heartbeat_loop scheduler
+        ;;
+    php:artisan:reverb:start)
+        worker_heartbeat_loop reverb
+        ;;
+esac
+
 exec "$@"

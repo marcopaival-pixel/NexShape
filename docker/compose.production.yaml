@@ -5,7 +5,14 @@
 
 name: nexshape-production
 
-# Variáveis Laravel compartilhadas (php, queue, scheduler).
+# Imagem versionada: defina NEXSHAPE_IMAGE_TAG (ex. git SHA) no Coolify/CI para releases imutáveis.
+x-nexshape-build: &nexshape-build
+  context: ..
+  dockerfile: docker/production/Dockerfile
+  args:
+    NEXSHAPE_BUILD_VERSION: ${NEXSHAPE_IMAGE_TAG:-local}
+
+# Variáveis Laravel compartilhadas (php, queue, scheduler, reverb).
 # Referências ${VAR} aparecem no painel Coolify para cadastro manual.
 x-laravel-environment: &laravel-environment
   APP_NAME: ${APP_NAME:-NexShape}
@@ -48,6 +55,20 @@ x-laravel-environment: &laravel-environment
   QUEUE_CONNECTION: ${QUEUE_CONNECTION:-redis}
   BROADCAST_CONNECTION: ${BROADCAST_CONNECTION:-log}
   FILESYSTEM_DISK: ${FILESYSTEM_DISK:-public}
+
+  NEXSHAPE_BUILD_VERSION: ${NEXSHAPE_IMAGE_TAG:-local}
+  WORKER_HEARTBEAT_INTERVAL: ${WORKER_HEARTBEAT_INTERVAL:-30}
+  WORKER_HEARTBEAT_TTL_SECONDS: ${WORKER_HEARTBEAT_TTL_SECONDS:-120}
+  WORKER_HEARTBEAT_MAX_AGE_SECONDS: ${WORKER_HEARTBEAT_MAX_AGE_SECONDS:-90}
+
+  REVERB_APP_ID: ${REVERB_APP_ID:-}
+  REVERB_APP_KEY: ${REVERB_APP_KEY:-}
+  REVERB_APP_SECRET: ${REVERB_APP_SECRET:-}
+  REVERB_HOST: ${REVERB_HOST:-nexshape.paivatech.com.br}
+  REVERB_PORT: ${REVERB_PORT:-443}
+  REVERB_SCHEME: ${REVERB_SCHEME:-https}
+  REVERB_SERVER_HOST: ${REVERB_SERVER_HOST:-0.0.0.0}
+  REVERB_SERVER_PORT: ${REVERB_SERVER_PORT:-8080}
 
   LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
   LOG_STACK: ${LOG_STACK:-single}
@@ -147,10 +168,11 @@ x-laravel-environment: &laravel-environment
 
 services:
   web:
+    image: ${NEXSHAPE_WEB_IMAGE:-nexshape-production-web:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
-      context: ..
-      dockerfile: docker/production/Dockerfile
+      <<: *nexshape-build
       target: nginx-runtime
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     depends_on:
       php:
@@ -175,10 +197,11 @@ services:
         max-file: "5"
 
   php:
+    image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
-      context: ..
-      dockerfile: docker/production/Dockerfile
+      <<: *nexshape-build
       target: php-runtime
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
       <<: *laravel-environment
@@ -209,10 +232,11 @@ services:
         max-file: "5"
 
   queue:
+    image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
-      context: ..
-      dockerfile: docker/production/Dockerfile
+      <<: *nexshape-build
       target: php-runtime
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
       <<: *laravel-environment
@@ -236,11 +260,11 @@ services:
     networks:
       - nexshape
     healthcheck:
-      test: ["CMD-SHELL", "ps aux | grep -q '[a]rtisan queue:work'"]
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck queue --no-interaction"]
       interval: 60s
-      timeout: 15s
+      timeout: 20s
       retries: 3
-      start_period: 90s
+      start_period: 120s
     logging:
       driver: json-file
       options:
@@ -248,10 +272,11 @@ services:
         max-file: "5"
 
   scheduler:
+    image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
-      context: ..
-      dockerfile: docker/production/Dockerfile
+      <<: *nexshape-build
       target: php-runtime
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
       <<: *laravel-environment
@@ -270,11 +295,54 @@ services:
     networks:
       - nexshape
     healthcheck:
-      test: ["CMD-SHELL", "ps aux | grep -q '[a]rtisan schedule:work'"]
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck scheduler --no-interaction"]
       interval: 60s
-      timeout: 10s
+      timeout: 20s
       retries: 3
-      start_period: 90s
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Laravel Reverb (protocolo Pusher). Ativar com BROADCAST_CONNECTION=reverb + variáveis REVERB_*.
+  # Coolify: publicar porta 8080 (ou proxy WSS) — ver docs/BROADCASTING_PRODUCAO.md
+  reverb:
+    image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
+    build:
+      <<: *nexshape-build
+      target: php-runtime
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
+    restart: unless-stopped
+    environment:
+      <<: *laravel-environment
+      RUN_MIGRATIONS: "false"
+      OPTIMIZE_ON_START: "false"
+    command:
+      - php
+      - artisan
+      - reverb:start
+      - --host=0.0.0.0
+      - --port=8080
+    volumes:
+      - nexshape-storage:/var/www/html/storage
+      - nexshape-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - nexshape
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck reverb --no-interaction"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
     logging:
       driver: json-file
       options:

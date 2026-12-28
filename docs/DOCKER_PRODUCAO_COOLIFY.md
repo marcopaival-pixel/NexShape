@@ -38,12 +38,13 @@ flowchart TB
 | `php` | build `php-runtime` | Não | Laravel via PHP-FPM 8.2 |
 | `queue` | mesmo build PHP | Não | `queue:work redis` (filas default,pdf,webhooks,ai) |
 | `scheduler` | mesmo build PHP | Não | `schedule:work` (backups Spatie, créditos IA, Pulse, etc.) |
+| `reverb` | mesmo build PHP | **Opcional público** (`expose: 8080`) | WebSocket (protocolo Pusher); ver [BROADCASTING_PRODUCAO.md](./BROADCASTING_PRODUCAO.md) |
 | `mysql` | `mysql:8.4` | **Não** | Dados persistentes |
 | `redis` | `redis:7-alpine` | **Não** | Sessão, cache, filas |
 
 **Excluído da produção:** Mailpit, Selenium, Xdebug, Meilisearch (sem referências no backend).
 
-**Reverb / WebSocket:** padrão `BROADCAST_CONNECTION=log`; serviço Reverb não incluído. Ativar depois se o painel exigir tempo real.
+**Reverb / WebSocket:** serviço `reverb` incluído; padrão `BROADCAST_CONNECTION=log` (sem tráfego WS até ativar). Chat mobile depende de Reverb + proxy WSS — [BROADCASTING_PRODUCAO.md](./BROADCASTING_PRODUCAO.md).
 
 ---
 
