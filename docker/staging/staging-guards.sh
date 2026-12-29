@@ -156,11 +156,11 @@ assert_compose_effective_config() {
         set -euo pipefail
         local json_tmp compose_cmd py_rc
 
-        json_tmp="$(mktemp)"
-        chmod 600 "$json_tmp"
+        json_tmp="$(mktemp)" || exit 1
+        chmod 600 "$json_tmp" || exit 1
         trap 'rm -f "$json_tmp"' EXIT
 
-        reject_compose_config_mock_bypass
+        reject_compose_config_mock_bypass || exit 1
 
         compose_cmd=(docker compose -p "$STAGING_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --format json)
         if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
