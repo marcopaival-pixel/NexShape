@@ -29,6 +29,7 @@ Alternativa sem Docker: [docs/DESENVOLVIMENTO_LOCAL.md](../docs/DESENVOLVIMENTO_
 | [compose.production.yaml](./compose.production.yaml) | Stack Nginx + PHP-FPM + MySQL + Redis + fila + scheduler |
 | [production/Dockerfile](./production/Dockerfile) | Build multi-stage (Node + `php:8.3-*-bookworm` + Composer binário; **não** `FROM composer:2` com `apt-get`) |
 | [mysql/Dockerfile.production](./mysql/Dockerfile.production) | MySQL 8.4 LTS endurecido (gosu, `microdnf update`, sem mysql-shell) — scanner Coolify Strict |
+| [production/Dockerfile](./production/Dockerfile) | PHP 8.3 FPM + Nginx stable-alpine (digests, upgrade OS) — ver `docs/security/PHP_WEB_REMEDIATION.md` |
 | [../.dockerignore](../.dockerignore) | Contexto de build alinhado ao Git (exclui `vendor`, `.env`, caches `storage/`) |
 | [env.production.example](./env.production.example) | Modelo de variáveis (Coolify ou `docker/.env.production`) |
 | [../docs/COOLIFY_VARIAVEIS_CHECKLIST.md](../docs/COOLIFY_VARIAVEIS_CHECKLIST.md) | Checklist obrigatoriedade / consumidores |

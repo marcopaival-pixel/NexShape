@@ -19,6 +19,8 @@ env:
   IMAGE_REDIS: ghcr.io/${{ github.repository }}/nexshape-redis
   MYSQL_BASE_DIGEST: sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
   REDIS_BASE_DIGEST: sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+  PHP_BASE_DIGEST: sha256:9fb1ae5da3e6593cf37d1194317f3334325f5fbd8f75f7c6d9dba6467e1ceba5
+  NGINX_BASE_DIGEST: sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 
 jobs:
   build:
@@ -60,6 +62,7 @@ jobs:
           labels: ${{ steps.meta_php.outputs.labels }}
           build-args: |
             NEXSHAPE_BUILD_VERSION=${{ github.sha }}
+            PHP_DIGEST=${{ env.PHP_BASE_DIGEST }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -83,6 +86,8 @@ jobs:
           labels: ${{ steps.meta_web.outputs.labels }}
           build-args: |
             NEXSHAPE_BUILD_VERSION=${{ github.sha }}
+            PHP_DIGEST=${{ env.PHP_BASE_DIGEST }}
+            NGINX_DIGEST=${{ env.NGINX_BASE_DIGEST }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
