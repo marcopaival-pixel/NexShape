@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Validação estrutural da config efetiva do Compose staging 1 (JSON de docker compose config)."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+STAGING_PROJECT = "nexshape-staging-1"
+STAGING_NETWORK = "nexshape-staging-1-net"
+STAGING_VOLUMES = frozenset(
+    {
+        "nexshape-staging-1-mysql",
+        "nexshape-staging-1-redis",
+        "nexshape-staging-1-storage",
+        "nexshape-staging-1-bootstrap-cache",
+    }
+)
+ALLOWED_IMAGES = frozenset(
+    {
+        "nexshape-production-php:alpine-poc",
+        "nexshape-production-web:7218ea4",
+        "nexshape-production-mysql:c197221",
+        "nexshape-production-redis:c197221",
+    }
+)
+PHP_ENV_SERVICES = frozenset({"php", "queue", "scheduler", "reverb"})
+FORBIDDEN_SUBSTRINGS = (
+    "projetoacademia",
+    "/var/run/docker.sock",
+    "compose.production",
+)
+PROD_VOLUME_PREFIXES = (
+    "nexshape-production-",
+    "nexshape_prod",
+)
+
+
+def _fail(msg: str) -> None:
+    print(f"FATAL: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def _env(svc: dict[str, Any], key: str) -> str | None:
+    env = svc.get("environment") or {}
+    if not isinstance(env, dict):
+        return None
+    val = env.get(key)
+    if val is None:
+        return None
+    return str(val)
+
+
+def _check_project(cfg: dict[str, Any]) -> None:
+    if cfg.get("name") != STAGING_PROJECT:
+        _fail(f"projeto Compose deve ser {STAGING_PROJECT} (got: {cfg.get('name')!r})")
+
+
+def _check_networks(cfg: dict[str, Any]) -> None:
+    networks = cfg.get("networks") or {}
+    if not networks:
+        _fail("nenhuma rede definida na config efetiva")
+    names = set()
+    for _key, net in networks.items():
+        if not isinstance(net, dict):
+            _fail("entrada de rede inválida")
+        if net.get("external"):
+            _fail("rede externa não permitida no staging 1")
+        name = net.get("name") or _key
+        names.add(name)
+    if names != {STAGING_NETWORK}:
+        _fail(f"rede exclusiva deve ser {STAGING_NETWORK} (got: {sorted(names)})")
+
+
+def _check_volumes_top(cfg: dict[str, Any]) -> None:
+    volumes = cfg.get("volumes") or {}
+    if not volumes:
+        _fail("volumes staging ausentes na config efetiva")
+    rendered = set()
+    for _key, vol in volumes.items():
+        if not isinstance(vol, dict):
+            _fail("entrada de volume inválida")
+        name = vol.get("name")
+        if not name:
+            _fail(f"volume {_key!r} sem nome fixo de staging")
+        rendered.add(name)
+    if rendered != STAGING_VOLUMES:
+        missing = STAGING_VOLUMES - rendered
+        extra = rendered - STAGING_VOLUMES
+        if missing:
+            _fail(f"volumes staging em falta: {sorted(missing)}")
+        if extra:
+            _fail(f"volumes não autorizados: {sorted(extra)}")
+
+
+def _check_services(cfg: dict[str, Any]) -> None:
+    services = cfg.get("services") or {}
+    if not services:
+        _fail("nenhum serviço na config efetiva")
+
+    for svc_name, svc in services.items():
+        if not isinstance(svc, dict):
+            _fail(f"serviço {svc_name!r} inválido")
+
+        image = svc.get("image")
+        if not image:
+            _fail(f"serviço {svc_name!r} sem image")
+        if image not in ALLOWED_IMAGES:
+            _fail(f"imagem não autorizada em {svc_name!r}: {image}")
+
+        for net in (svc.get("networks") or {}).keys():
+            if net != "nexshape-staging":
+                _fail(f"serviço {svc_name!r} usa rede inesperada: {net}")
+
+        for port in svc.get("ports") or []:
+            if isinstance(port, dict):
+                published = port.get("published")
+                if published is not None:
+                    host_ip = port.get("host_ip")
+                    if host_ip != "127.0.0.1":
+                        _fail(
+                            f"porta publicada em {svc_name!r} deve usar 127.0.0.1 "
+                            f"(got host_ip={host_ip!r}, published={published!r})"
+                        )
+            elif isinstance(port, str) and ":" in port:
+                host = port.split(":")[0]
+                if host not in ("127.0.0.1", ""):
+                    _fail(f"porta publicada em {svc_name!r} deve usar 127.0.0.1 (got: {port})")
+
+        for mount in svc.get("volumes") or []:
+            if isinstance(mount, str):
+                src = mount.split(":")[0]
+                if src.startswith("/") or src.startswith(".") or "\\" in src:
+                    _fail(f"bind mount não permitido em {svc_name!r}: {mount}")
+                continue
+            if not isinstance(mount, dict):
+                continue
+            mtype = mount.get("type", "volume")
+            if mtype == "bind":
+                src = mount.get("source", "")
+                _fail(f"bind mount não permitido em {svc_name!r}: {src}")
+            if mtype == "volume":
+                vol_name = mount.get("volume", {}).get("name") if isinstance(mount.get("volume"), dict) else None
+                source = mount.get("source", "")
+                resolved = vol_name or source
+                for prefix in PROD_VOLUME_PREFIXES:
+                    if resolved.startswith(prefix):
+                        _fail(f"volume de produção em {svc_name!r}: {resolved}")
+
+        if svc_name == "mysql":
+            db = _env(svc, "MYSQL_DATABASE")
+            if db != "nexshape_staging":
+                _fail(f"MYSQL_DATABASE deve ser nexshape_staging (got: {db!r})")
+
+        if svc_name in PHP_ENV_SERVICES:
+            if _env(svc, "APP_ENV") != "staging":
+                _fail(f"APP_ENV=staging obrigatório em {svc_name!r}")
+            if _env(svc, "DB_DATABASE") != "nexshape_staging":
+                _fail(f"DB_DATABASE=nexshape_staging obrigatório em {svc_name!r}")
+            if _env(svc, "DB_HOST") != "mysql":
+                _fail(f"DB_HOST=mysql obrigatório em {svc_name!r}")
+            if _env(svc, "REDIS_HOST") != "redis":
+                _fail(f"REDIS_HOST=redis obrigatório em {svc_name!r}")
+
+
+def _check_forbidden_literals(cfg: dict[str, Any]) -> None:
+    blob = json.dumps(cfg, ensure_ascii=False)
+    for needle in FORBIDDEN_SUBSTRINGS:
+        if needle in blob:
+            _fail(f"config efetiva referencia recurso proibido ({needle})")
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        _fail("uso: validate-compose-config.py <compose-config.json>")
+    path = Path(sys.argv[1])
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        _fail(f"JSON inválido: {exc}")
+    if not isinstance(cfg, dict):
+        _fail("raiz JSON deve ser objeto")
+
+    _check_project(cfg)
+    _check_forbidden_literals(cfg)
+    _check_networks(cfg)
+    _check_volumes_top(cfg)
+    _check_services(cfg)
+
+
+if __name__ == "__main__":
+    main()

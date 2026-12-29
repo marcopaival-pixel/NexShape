@@ -2,10 +2,12 @@
 # Funções de isolamento staging 1 (sourced por staging-ops.sh e testes).
 # Não executar diretamente.
 
+STAGING_PROJECT_NAME="nexshape-staging-1"
 STAGING_GUARD_VARS=(
     APP_KEY DB_DATABASE DB_HOST DB_USERNAME DB_PASSWORD MYSQL_ROOT_PASSWORD
     REDIS_PASSWORD REDIS_HOST NEXSHAPE_PHP_IMAGE NEXSHAPE_WEB_IMAGE
     NEXSHAPE_MYSQL_IMAGE NEXSHAPE_REDIS_IMAGE
+    NEXSHAPE_STAGING_PROJECT
 )
 
 env_var_from_file() {
@@ -15,7 +17,7 @@ env_var_from_file() {
 
 resolve_canonical_env() {
     if [ ! -f "$ENV_FILE" ]; then
-        echo "FATAL: missing $ENV_FILE — cp docker/env.staging.example docker/.env.staging" >&2
+        echo "FATAL: missing $ENV_FILE — bash docker/staging/staging-ops.sh generate-env --write" >&2
         return 1
     fi
     local resolved expected
@@ -45,6 +47,24 @@ reject_shell_env_overrides() {
     done
 }
 
+reject_project_name_override() {
+    if [ -n "${NEXSHAPE_STAGING_PROJECT:-}" ] && [ "${NEXSHAPE_STAGING_PROJECT}" != "$STAGING_PROJECT_NAME" ]; then
+        echo "FATAL: NEXSHAPE_STAGING_PROJECT não pode alterar o projeto (use $STAGING_PROJECT_NAME)" >&2
+        return 1
+    fi
+    if [ "${PROJECT_NAME}" != "$STAGING_PROJECT_NAME" ]; then
+        echo "FATAL: projeto Compose deve ser $STAGING_PROJECT_NAME (got: ${PROJECT_NAME})" >&2
+        return 1
+    fi
+}
+
+reject_compose_config_mock_bypass() {
+    if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ] && [ "${NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG:-}" != "1" ]; then
+        echo "FATAL: NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD não permitido em operações reais." >&2
+        return 1
+    fi
+}
+
 reject_placeholder_secrets() {
     local val
     for val in \
@@ -60,8 +80,26 @@ reject_placeholder_secrets() {
     done
 }
 
+app_key_raw_byte_count() {
+    local b64="$1"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$b64" <<'PY'
+import base64, sys
+try:
+    raw = base64.b64decode(sys.argv[1], validate=True)
+except Exception:
+    sys.exit(2)
+print(len(raw))
+PY
+        return $?
+    fi
+    local raw
+    raw="$(printf '%s' "$b64" | openssl base64 -d -A 2>/dev/null)" || return 2
+    printf '%s' "$raw" | wc -c | tr -d ' \n'
+}
+
 validate_app_key() {
-    local key
+    local key b64 nbytes
     key="$(env_var_from_file APP_KEY)"
     if [ -z "$key" ] || [ "$key" = "base64:" ]; then
         echo "FATAL: defina APP_KEY exclusiva válida (base64:...) em $ENV_FILE" >&2
@@ -69,8 +107,13 @@ validate_app_key() {
     fi
     case "$key" in
         base64:*)
-            if [ "${#key}" -lt 20 ]; then
-                echo "FATAL: APP_KEY base64: inválida (curta demais)" >&2
+            b64="${key#base64:}"
+            nbytes="$(app_key_raw_byte_count "$b64" 2>/dev/null)" || {
+                echo "FATAL: APP_KEY base64: inválida (não decodifica)" >&2
+                return 1
+            }
+            if [ "$nbytes" != "32" ]; then
+                echo "FATAL: APP_KEY deve decodificar para exatamente 32 bytes (got: ${nbytes})" >&2
                 return 1
             fi
             ;;
@@ -105,35 +148,35 @@ validate_no_prod_integrations() {
 }
 
 assert_compose_effective_config() {
-  # Se NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD estiver definido (testes), usa-o em vez de docker compose.
-  local compose_cmd=(docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config)
-  if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
-    compose_cmd=(bash -c "$NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD")
-  fi
-    local rendered
-    rendered="$("${compose_cmd[@]}" 2>/dev/null)" || {
-        echo "FATAL: docker compose config falhou — verifique $ENV_FILE" >&2
-        return 1
-    }
-    echo "$rendered" | grep -q 'name: nexshape-staging-1' || {
-        echo "FATAL: projeto Compose não é nexshape-staging-1" >&2
-        return 1
-    }
-    if echo "$rendered" | grep -qi 'nexshape-production'; then
-        echo "FATAL: config referencia recursos de produção" >&2
+    local script_dir json_tmp compose_cmd
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    json_tmp="$(mktemp)"
+    trap 'rm -f "$json_tmp"' RETURN
+
+    reject_compose_config_mock_bypass || return 1
+
+    compose_cmd=(docker compose -p "$STAGING_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --format json)
+    if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
+        compose_cmd=(bash -c "$NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD")
+    fi
+
+    if ! "${compose_cmd[@]}" >"$json_tmp" 2>/dev/null; then
+        echo "FATAL: docker compose config --format json falhou — verifique $ENV_FILE" >&2
         return 1
     fi
-    if echo "$rendered" | grep -qE 'DB_DATABASE:.*projetoacademia'; then
-        echo "FATAL: DB_DATABASE de produção detectado no compose renderizado" >&2
+
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "FATAL: python3 necessário para validação estrutural do Compose" >&2
         return 1
     fi
-    echo "$rendered" | grep -q 'nexshape-staging-1-mysql' || {
-        echo "FATAL: volume MySQL staging não encontrado na config efetiva" >&2
+
+    if ! python3 "${script_dir}/validate-compose-config.py" "$json_tmp"; then
         return 1
-    }
+    fi
 }
 
 require_staging_guards() {
+    reject_project_name_override || return 1
     resolve_canonical_env || return 1
     reject_shell_env_overrides || return 1
     validate_app_key || return 1

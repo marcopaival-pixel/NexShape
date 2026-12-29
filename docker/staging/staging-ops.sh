@@ -22,7 +22,7 @@ Comandos:
   init              MySQL/Redis, migrate único, seed controlado, depois stack completa
   validate          Smoke tests infra + Laravel (PASS/FAIL, exit code real)
   validate-config   Só checagens de isolamento/credenciais (sem subir serviços)
-  generate-env      Gera credenciais exclusivas (stdout); não sobrescreve ficheiro sem --write
+  generate-env      Gera credenciais exclusivas (stdout); --write cria docker/.env.staging a partir do example
   rollback          Para containers; volumes só com confirmação explícita
   status            docker compose ps + health
   logs              tail php/web (opcional: serviço como 2º arg)
@@ -217,16 +217,20 @@ cmd_generate_env() {
             echo "FATAL: $CANONICAL_ENV já existe — remova ou edite manualmente" >&2
             exit 1
         fi
-        cp "${REPO_ROOT}/docker/env.staging.example" "$CANONICAL_ENV"
-        sed -i.bak \
+        local example="${REPO_ROOT}/docker/env.staging.example"
+        if [ ! -f "$example" ]; then
+            echo "FATAL: modelo ausente: $example" >&2
+            exit 1
+        fi
+        umask 077
+        sed \
             -e "s|^APP_KEY=.*|APP_KEY=${app_key}|" \
             -e "s|^DB_PASSWORD=.*|DB_PASSWORD=${db_pass}|" \
             -e "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=${root_pass}|" \
             -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=${redis_pass}|" \
             -e "s|^BACKUP_ARCHIVE_PASSWORD=.*|BACKUP_ARCHIVE_PASSWORD=${backup_pass}|" \
             -e "s|^REVERB_APP_SECRET=.*|REVERB_APP_SECRET=${reverb_secret}|" \
-            "$CANONICAL_ENV"
-        rm -f "${CANONICAL_ENV}.bak"
+            "$example" >"$CANONICAL_ENV"
         chmod 600 "$CANONICAL_ENV" 2>/dev/null || true
         echo "OK: credenciais escritas em $CANONICAL_ENV (APP_KEY e senhas exclusivas)."
         echo "Revise REVERB_APP_KEY alinhado ao bundle Vite da imagem web."
