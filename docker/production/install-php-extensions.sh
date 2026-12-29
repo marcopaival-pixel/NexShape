@@ -65,6 +65,13 @@ docker-php-ext-enable redis
 if [ "${NEXSHAPE_PURGE_PHP_BUILD_DEPS:-0}" = "1" ]; then
     apt-get install -y --no-install-recommends $RUNTIME_PKGS
     apt-get purge -y $BUILD_PKGS ${PHPIZE_DEPS:-} 2>/dev/null || true
+    # Headers/toolchain often remain after PHPIZE_DEPS purge (redis PECL); not needed at runtime.
+    apt-get purge -y \
+        libc6-dev \
+        libc-dev-bin \
+        linux-libc-dev \
+        libcrypt-dev \
+        2>/dev/null || true
     apt-get autoremove -y
 fi
 

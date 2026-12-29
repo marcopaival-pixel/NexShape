@@ -33,6 +33,8 @@ Isto é distinto de **«Deploy blocked»** por CVE acima do limiar (nesse caso o
    ```
 4. Reproduzir scan como o Coolify (ajustar tag):
    ```bash
+   NEXSHAPE_IMAGE_TAG=<tag> bash docker/production/scan-production-images.sh
+   # ou manual:
    grype nexshape-production-web:<tag> -o json | head
    syft nexshape-production-php:<tag> -o cyclonedx-json | head
    ```

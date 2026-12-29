@@ -32,6 +32,16 @@ if ! gosu nobody true >/dev/null 2>&1; then
     exit 1
 fi
 
+if command -v curl >/dev/null 2>&1; then
+    echo "FATAL: curl CLI must not be present in php-runtime (use ext-curl + libcurl4)" >&2
+    exit 1
+fi
+
+if ! php -r 'exit(extension_loaded("curl") ? 0 : 1);'; then
+    echo "FATAL: PHP extension curl must be loaded" >&2
+    exit 1
+fi
+
 if command -v file >/dev/null 2>&1; then
     GOSU_FILE="$(file -b /usr/local/bin/gosu)"
     case "$GOSU_FILE" in
@@ -43,5 +53,12 @@ if command -v file >/dev/null 2>&1; then
             ;;
     esac
 fi
+
+for forbidden_dev in libc6-dev linux-libc-dev libc-dev-bin; do
+    if dpkg -s "$forbidden_dev" >/dev/null 2>&1; then
+        echo "FATAL: build dev package must not be in php-runtime: $forbidden_dev" >&2
+        exit 1
+    fi
+done
 
 echo "OK: build architecture amd64, PHP 64-bit, php-fpm present, extensions and gosu verified"
