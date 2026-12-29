@@ -250,6 +250,7 @@ while [ "$#" -gt 0 ]; do
         --output) shift; output="${1:-}"; shift ;;
         --severity) shift; shift ;;
         --exit-code) shift; exit_code="${1:-}"; shift ;;
+        --download-db-only|--skip-db-update) shift ;;
         -*) shift ;;
         *) img="$1"; shift ;;
     esac
@@ -335,6 +336,9 @@ run_mock_scan() {
     TRIVY_SEVERITY_COUNTS=()
     OPERATIONAL_EXIT=0
     VULN_EXIT=0
+    OPERATIONAL_FAILURE_COUNT=0
+    VULN_POLICY_FAILURE_COUNT=0
+    export NEXSHAPE_TRIVY_SKIP_DB_UPDATE=1
 
     set +e
     local scan_log
@@ -416,6 +420,29 @@ run_mock_scan 1 "${trivy_bad_case[@]}"
 
 mock_case grype_empty_case grype_php=clean grype_php=empty_json
 run_mock_scan 1 "${grype_empty_case[@]}"
+
+mock_case dual_policy_case grype_php=clean grype_php=high
+dual_policy_case[10]="grype_mysql=high"
+run_mock_scan 2 "${dual_policy_case[@]}"
+if ! grep -q 'vulnerability_policy_failures=2' "$LAST_REPORT_DIR/summary.txt" 2>/dev/null; then
+    echo "FATAL: expected vulnerability_policy_failures=2 when PHP+MySQL grype reproved" >&2
+    grep vulnerability "$LAST_REPORT_DIR/summary.txt" >&2 || true
+    exit 1
+fi
+echo "OK vulnerability_policy_failures counts scanner reprovals"
+
+GRYPE_EMPTY_FIX="$TMPDIR_SCAN/grype-empty-fix.json"
+printf '%s\n' '{"matches":[{"vulnerability":{"id":"CVE-TEST","severity":"Low","fix":{"versions":[]}},"artifact":{"name":"pkg","version":"1"}}]}' >"$GRYPE_EMPTY_FIX"
+GRYPE_TABLE="$TMPDIR_SCAN/grype-table.txt"
+if ! grype_json_to_table "$GRYPE_EMPTY_FIX" "$GRYPE_TABLE"; then
+    echo "FATAL: grype_json_to_table failed on empty fix.versions" >&2
+    exit 1
+fi
+if ! grep -q 'n/a' "$GRYPE_TABLE"; then
+    echo "FATAL: expected n/a fixed-in for empty versions list" >&2
+    exit 1
+fi
+echo "OK grype_json_to_table (empty fix.versions, Redis-class reports)"
 
 echo "==> uninitialized IMAGE_IDS (set -u safe log)"
 export NEXSHAPE_MOCK_STATE="$MOCK_STATE"
