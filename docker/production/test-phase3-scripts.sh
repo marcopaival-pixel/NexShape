@@ -523,6 +523,90 @@ if validate_trivy_json "$BAD_TRIVY" 2>/dev/null; then
 fi
 echo "OK JSON validators (grype/trivy)"
 
+echo "==> compare-php-extensions.sh (mock docker php -m)"
+COMPARE_MOCK="$TMPDIR_SCAN/compare-mock-bin"
+mkdir -p "$COMPARE_MOCK"
+cat >"$COMPARE_MOCK/docker" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+if [ "${1:-}" = "run" ]; then
+    img=""
+    for a in "$@"; do
+        case "$a" in
+            nexshape-php:*) img="$a" ;;
+        esac
+    done
+    BASE_MODS='bcmath
+curl
+dom
+exif
+fileinfo
+gd
+intl
+mbstring
+mysqlnd
+openssl
+pcntl
+PDO
+pdo_mysql
+redis
+SimpleXML
+sodium
+xml
+xmlreader
+xmlwriter
+zip'
+    case "$img" in
+        *debian-both-missing*)
+            printf '%s\n' "$BASE_MODS"
+            printf '%s\n' 'Zend OPcache'
+            ;;
+        *alpine-opcache*|*debian-ok*)
+            printf '%s\n' "$BASE_MODS"
+            printf '%s\n' 'pdo_sqlite'
+            printf '%s\n' 'Zend OPcache'
+            ;;
+        *) echo "unknown mock image: $img" >&2; exit 1 ;;
+    esac
+    exit 0
+fi
+echo "mock docker: unsupported argv: $*" >&2
+exit 1
+MOCK
+chmod +x "$COMPARE_MOCK/docker"
+export PATH="$COMPARE_MOCK:$PATH"
+
+set +e
+out_both="$(bash docker/production/compare-php-extensions.sh "nexshape-php:debian-both-missing" "nexshape-php:debian-both-missing" 2>&1)"
+rc_both=$?
+set -e
+if [ "$rc_both" -eq 0 ]; then
+    echo "FATAL: compare-php-extensions must fail when both images lack pdo_sqlite" >&2
+    exit 1
+fi
+if ! printf '%s\n' "$out_both" | grep -q 'ausente em Debian e Alpine'; then
+    echo "FATAL: expected both-missing message for pdo_sqlite" >&2
+    printf '%s\n' "$out_both" >&2
+    exit 1
+fi
+echo "OK compare-php-extensions rejects absent canonical on both images"
+
+set +e
+out_ok="$(bash docker/production/compare-php-extensions.sh "nexshape-php:debian-ok" "nexshape-php:alpine-opcache" 2>&1)"
+rc_ok=$?
+set -e
+if [ "$rc_ok" -ne 0 ]; then
+    echo "FATAL: compare-php-extensions should pass when Zend OPcache normalizes to opcache" >&2
+    printf '%s\n' "$out_ok" >&2
+    exit 1
+fi
+if ! printf '%s\n' "$out_ok" | grep -q '\[OK\].*opcache'; then
+    echo "FATAL: expected [OK] opcache after Zend OPcache normalization" >&2
+    printf '%s\n' "$out_ok" >&2
+    exit 1
+fi
+echo "OK compare-php-extensions Zend OPcache -> opcache"
+
 echo ""
 echo "All phase3 script tests passed"
 rm -rf "$TMPDIR_SCAN"

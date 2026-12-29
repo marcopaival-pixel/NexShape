@@ -11,9 +11,17 @@ CANONICAL=(
     pcntl pdo pdo_mysql pdo_sqlite redis simplexml sodium xml xmlreader xmlwriter zip
 )
 
+normalize_php_module_line() {
+    sed -e 's/^zend opcache$/opcache/' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
 php_modules() {
     local img="$1"
-    docker run --rm --entrypoint php "$img" -m 2>/dev/null | tr '[:upper:]' '[:lower:]' | sort -u
+    docker run --rm --entrypoint php "$img" -m 2>/dev/null \
+        | tr '[:upper:]' '[:lower:]' \
+        | normalize_php_module_line \
+        | grep -v '^$' \
+        | sort -u
 }
 
 mods_debian="$(php_modules "$DEBIAN_IMAGE")"
@@ -30,7 +38,9 @@ for ext in "${CANONICAL[@]}"; do
     printf '%s\n' "$mods_alpine" | grep -qx "$ext" && alp_has=1
     if [ "$deb_has" = 0 ]; then missing_debian+=("$ext"); fi
     if [ "$alp_has" = 0 ]; then missing_alpine+=("$ext"); fi
-    if [ "$deb_has" = "$alp_has" ]; then
+    if [ "$deb_has" = 0 ] && [ "$alp_has" = 0 ]; then
+        printf '  [FAIL] %-12s ausente em Debian e Alpine\n' "$ext"
+    elif [ "$deb_has" = "$alp_has" ]; then
         printf '  [OK] %-12s debian=%s alpine=%s\n' "$ext" "$deb_has" "$alp_has"
     else
         printf '  [!!] %-12s debian=%s alpine=%s\n' "$ext" "$deb_has" "$alp_has"

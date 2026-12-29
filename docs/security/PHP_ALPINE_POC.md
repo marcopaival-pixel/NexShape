@@ -135,6 +135,7 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
 | `php -m` / compare-extensions | VPS ou dev | **Pendente** na VPS se imagem Debian ref. ausente |
 | Syft / Grype / Trivy | VPS (`validate-alpine-poc.sh`) | **Pendente** (authoritative Strict) |
 | Grype dev (smoke) | Docker local | **Executado** — 0 Critical, 2 High (`sqlite-libs`) — Grype 0.121.0 |
+| Grype/Trivy VPS | `validate-alpine-poc.sh` | **Executado** — 741320643 bytes; Trivy 0 H/C; ver SECURITY_FINAL_BLOCKERS.md |
 | Trivy dev (smoke) | Docker local | **Executado** — 0 High/Critical — Trivy 0.77.0 (alpine + gosu + composer-vendor) |
 | Grype/Trivy Debian `112eb82` | VPS | **Já documentado** na auditoria 2026-12-29 (baseline) |
 | `composer audit` | `validate-alpine-poc.sh` (`docker cp` + `composer:2`) | **Executado** dev 2026-12-29 — 0 advisories |
