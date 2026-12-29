@@ -1,16 +1,18 @@
-# Plano de remediação — bloqueio Coolify (MySQL)
+# Plano de remediação — bloqueio Coolify (MySQL + Redis)
 
 ## Objetivo
 
-Desbloquear deploy **sem** relaxar política **Strict**, **sem** perda de dados e **sem** trocar MySQL 8.4 LTS.
+Desbloquear deploy **sem** relaxar política **Strict**, **sem** perda de dados, **sem** trocar MySQL 8.4 LTS e **sem** trocar Redis 7 / protocolo Laravel.
 
 ## Implementado (repositório)
 
 | Artefato | Mudança |
 |----------|---------|
 | `docker/mysql/Dockerfile.production` | Imagem MySQL endurecida |
-| `docker/compose.production.yaml` | `mysql` com `build` + `NEXSHAPE_MYSQL_IMAGE` |
+| `docker/production/redis/Dockerfile` | Imagem Redis 7 Alpine + `apk upgrade` (stable 3.22) |
+| `docker/compose.production.yaml` | `mysql` com `build` + `NEXSHAPE_MYSQL_IMAGE`; `redis` com `build` + `NEXSHAPE_REDIS_IMAGE` |
 | `docker/mysql/scripts/export_vuln_matrix.py` | Regenera matriz a partir do JSON Coolify |
+| `docs/security/REDIS_REMEDIATION.md` | Evidências Trivy/Grype e runbook Redis |
 
 ## Procedimento obrigatório antes de produção
 
@@ -29,8 +31,8 @@ Resumo:
 
 1. Push da branch com as alterações (após aprovação).
 2. Definir `NEXSHAPE_IMAGE_TAG` (ex.: SHA curto do commit).
-3. Rebuild do recurso Compose — Coolify deve buildar **`mysql`** além de `php` e `web`.
-4. Aguardar scanner **Strict** — confirmar **0 críticas/altas** em `mysql`.
+3. Rebuild do recurso Compose — Coolify deve buildar **`mysql`**, **`redis`**, `php` e `web`.
+4. Aguardar scanner **Strict** — confirmar **0 críticas/altas** em `mysql` e `nexshape-production-redis`.
 5. Smoke test: healthchecks verdes, login, fila, scheduler.
 
 ## Rollback

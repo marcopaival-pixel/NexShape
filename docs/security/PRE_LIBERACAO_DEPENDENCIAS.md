@@ -40,17 +40,13 @@ Comando: `npm audit`
 
 **Ações:** `npm audit fix` em branch separada + CI verde; validar build Vite.
 
-## Redis (`redis:7-alpine` — Trivy CRITICAL+HIGH)
+## Redis (`nexshape-production-redis` — corrigido 2026-12-29)
 
-**10** achados com fix disponível no Alpine (busybox, openssl/musl, zlib). Não apareceram no export Coolify do deploy bloqueado.
+**Implementado:** `docker/production/redis/Dockerfile` + build no compose. Ver [REDIS_REMEDIATION.md](./REDIS_REMEDIATION.md).
 
-```bash
-# Na estação com Docker (ou VPS)
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-  aquasec/trivy:latest image --severity HIGH,CRITICAL redis:7-alpine
-```
+Scan local (Trivy HIGH/CRITICAL, Grype `--fail-on high`): **0** bloqueadores na imagem endurecida.
 
-**Ações futuras:** testar `redis:7-alpine` digest mais recente ou pin após scan; redeploy **sem** `-v` no volume Redis.
+Redeploy **sem** `-v` no volume `nexshape-redis`.
 
 ## Decisão de liberação
 
@@ -58,6 +54,6 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
 |--------|-----------------------------------|----------------------------------|
 | MySQL imagem | Sim (scanner Strict) | — |
 | Composer/npm app | Não (no incidente atual) | Revisar critical em `laravel/framework` |
-| Redis imagem | Não (no incidente atual) | Ciclo seguinte |
+| Redis imagem | Sim (scanner Strict, ciclo bd43a896+) | — |
 
 Registar aceite explícito na checklist em [PRODUCAO_BACKUP_E_LIBERACAO.md](./PRODUCAO_BACKUP_E_LIBERACAO.md).

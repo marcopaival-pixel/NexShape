@@ -4,7 +4,7 @@ Cadastre no recurso **Docker Compose** (ambiente do projeto). O ficheiro `docker
 
 **Serviços consumidores:** `php`, `queue`, `scheduler` e `reverb` partilham o anchor `x-laravel-environment`. `mysql` e `redis` usam apenas credenciais de infra. `web` (Nginx) não recebe variáveis Laravel.
 
-**Release:** `NEXSHAPE_IMAGE_TAG` (ex. git SHA), opcional `NEXSHAPE_PHP_IMAGE` / `NEXSHAPE_WEB_IMAGE` / `NEXSHAPE_MYSQL_IMAGE` (GHCR ou build Coolify) — [PRODUCAO_REQUISITOS_INFRA.md](./PRODUCAO_REQUISITOS_INFRA.md). Opcional `MYSQL_BASE_DIGEST` ao rebuildar MySQL endurecido — [security/DOCKER_SECURITY_AUDIT.md](./security/DOCKER_SECURITY_AUDIT.md).
+**Release:** `NEXSHAPE_IMAGE_TAG` (ex. git SHA), opcional `NEXSHAPE_PHP_IMAGE` / `NEXSHAPE_WEB_IMAGE` / `NEXSHAPE_MYSQL_IMAGE` / `NEXSHAPE_REDIS_IMAGE` (GHCR ou build Coolify) — [PRODUCAO_REQUISITOS_INFRA.md](./PRODUCAO_REQUISITOS_INFRA.md). Opcional `MYSQL_BASE_DIGEST` e `REDIS_BASE_DIGEST` ao rebuildar imagens endurecidas — [security/DOCKER_SECURITY_AUDIT.md](./security/DOCKER_SECURITY_AUDIT.md), [security/REDIS_REMEDIATION.md](./security/REDIS_REMEDIATION.md).
 
 ---
 

@@ -28,7 +28,7 @@ Sem push/redeploy automático até o fim da Fase 1.
 
 | Modo | Ação |
 |------|------|
-| Build na VPS | Deploy Compose; build `php`, `web`, `mysql` |
+| Build na VPS | Deploy Compose; build `php`, `web`, `mysql`, `redis` |
 | GHCR | Definir `NEXSHAPE_*_IMAGE` com SHA do workflow + `NEXSHAPE_PULL_POLICY=always` |
 
 ## Fase 4 — Validação

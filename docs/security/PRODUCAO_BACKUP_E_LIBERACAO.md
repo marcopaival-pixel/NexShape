@@ -318,10 +318,10 @@ Imagem produção: `composer install --no-dev` — parte dos pacotes pode não i
 
 Imagem PHP final **remove `node_modules`** após `npm run build` — risco em **runtime** limitado ao artefato Vite compilado; risco em **CI/dev** permanece.
 
-### Redis (`redis:7-alpine` — Trivy CRITICAL+HIGH)
+### Redis (`nexshape-production-redis` — corrigido)
 
-**10** achados (busybox, libcrypto3, musl, zlib) com versões corrigidas indicadas no Alpine.  
-**Não** constavam no JSON Coolify do incidente MySQL; tratar em ciclo seguinte (pin digest + imagem atualizada ou `redis:7.4-alpine` após scan).
+Imagem endurecida: `docker/production/redis/Dockerfile` (`apk upgrade` Alpine 3.22 stable).  
+Evidências locais: [REDIS_REMEDIATION.md](./REDIS_REMEDIATION.md). Gate Coolify Strict **obrigatório** antes de considerar produção liberada.
 
 ---
 

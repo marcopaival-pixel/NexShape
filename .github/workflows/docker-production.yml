@@ -1,5 +1,5 @@
 # Build opcional da stack de produção (artefatos imutáveis por commit).
-# Uso: publicar imagens no GHCR e definir NEXSHAPE_PHP_IMAGE / NEXSHAPE_WEB_IMAGE / NEXSHAPE_MYSQL_IMAGE no Coolify.
+# Uso: publicar imagens no GHCR e definir NEXSHAPE_PHP_IMAGE / NEXSHAPE_WEB_IMAGE / NEXSHAPE_MYSQL_IMAGE / NEXSHAPE_REDIS_IMAGE no Coolify.
 name: Docker Production Build
 
 on:
@@ -16,7 +16,9 @@ env:
   IMAGE_PHP: ghcr.io/${{ github.repository }}/nexshape-php
   IMAGE_WEB: ghcr.io/${{ github.repository }}/nexshape-web
   IMAGE_MYSQL: ghcr.io/${{ github.repository }}/nexshape-mysql
+  IMAGE_REDIS: ghcr.io/${{ github.repository }}/nexshape-redis
   MYSQL_BASE_DIGEST: sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+  REDIS_BASE_DIGEST: sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 
 jobs:
   build:
@@ -103,5 +105,27 @@ jobs:
           labels: ${{ steps.meta_mysql.outputs.labels }}
           build-args: |
             MYSQL_DIGEST=${{ env.MYSQL_BASE_DIGEST }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Meta Redis
+        id: meta_redis
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_REDIS }}
+          tags: |
+            type=sha,prefix=
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build and push Redis hardened
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/production/redis/Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta_redis.outputs.tags }}
+          labels: ${{ steps.meta_redis.outputs.labels }}
+          build-args: |
+            REDIS_DIGEST=${{ env.REDIS_BASE_DIGEST }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

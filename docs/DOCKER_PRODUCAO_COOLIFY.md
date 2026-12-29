@@ -40,7 +40,7 @@ flowchart TB
 | `scheduler` | imagem `NEXSHAPE_PHP_IMAGE` | Não | `schedule:work` (backups Spatie, créditos IA, Pulse, etc.) |
 | `reverb` | imagem `NEXSHAPE_PHP_IMAGE` | **Opcional público** (`expose: 8080`) | WebSocket (protocolo Pusher); ver [BROADCASTING_PRODUCAO.md](./BROADCASTING_PRODUCAO.md) |
 | `mysql` | build `docker/mysql/Dockerfile.production` (base `mysql:8.4@digest`) | **Não** | Dados persistentes; ver [security/DOCKER_SECURITY_AUDIT.md](./security/DOCKER_SECURITY_AUDIT.md) |
-| `redis` | `redis:7-alpine` | **Não** | Sessão, cache, filas |
+| `redis` | build `docker/production/redis/Dockerfile` (base `redis:7-alpine@digest`) | **Não** | Sessão, cache, filas |
 
 **Excluído da produção:** Mailpit, Selenium, Xdebug, Meilisearch (sem referências no backend).
 

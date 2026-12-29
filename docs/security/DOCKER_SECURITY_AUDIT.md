@@ -13,7 +13,7 @@
 | `web` | `docker/production/Dockerfile` → `nginx-runtime` | Nginx 1.27-alpine |
 | `php`, `queue`, `scheduler`, `reverb` | `php-runtime` | PHP 8.3 FPM Bookworm |
 | `mysql` | **`docker/mysql/Dockerfile.production`** (antes: `mysql:8.4` upstream) | MySQL **8.4.13** LTS |
-| `redis` | `redis:7-alpine` | Sessão, cache, filas |
+| `redis` | **`docker/production/redis/Dockerfile`** (antes: `redis:7-alpine`) | Sessão, cache, filas |
 
 ## Resultado do scanner Coolify (antes)
 
@@ -63,6 +63,18 @@ Imagem customizada: `docker/mysql/Dockerfile.production`
 
 Compose: serviço `mysql` passa a **build** com tag `nexshape-production-mysql:${NEXSHAPE_IMAGE_TAG}`.
 
+### Redis (2026-12-29)
+
+Imagem customizada: `docker/production/redis/Dockerfile`
+
+1. Base `redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe` (Redis 7.4.12).
+2. `apk upgrade --no-cache` nos repositórios **Alpine 3.22 stable** (zlib, busybox, openssl 3.5.10-r0).
+3. Sem repositório edge; Debian não necessário após scan local.
+
+Compose: serviço `redis` com tag `nexshape-production-redis:${NEXSHAPE_IMAGE_TAG}`.
+
+Detalhes e evidências: [REDIS_REMEDIATION.md](./REDIS_REMEDIATION.md).
+
 ## Infraestrutura (Fase 4)
 
 | Controle | Estado |
@@ -82,6 +94,9 @@ Executado na estação de desenvolvimento (2026-12-28), **não** na VPS:
 |------------|------|-----------|
 | **Trivy** 0.77 | `mysql:8.4` | 94 vulns (2 CRITICAL, 42 HIGH, …) |
 | **Trivy** 0.77 | `nexshape-production-mysql:audit-test` | **0** vulns (oracle + gosu) |
+| **Trivy** 0.77 | `redis:7-alpine` | 13 HIGH (Alpine OS) |
+| **Trivy** 0.77 | `nexshape-production-redis:audit-test` | **0** vulns (alpine) |
+| **Grype** | `nexshape-production-redis:audit-test` (`--fail-on high`) | Nenhuma vulnerabilidade |
 | **Syft** | imagem endurecida | SBOM CycloneDX (~4230 componentes) |
 | **Composer audit** | `backend/` | 190 advisories (app PHP; **fora** do bloqueio Coolify deste deploy) |
 | **npm audit** | `backend/` | axios e outros (build-time; imagem produção usa `npm ci` + remove `node_modules`) |

@@ -378,7 +378,13 @@ services:
         max-file: "5"
 
   redis:
-    image: redis:7-alpine
+    image: ${NEXSHAPE_REDIS_IMAGE:-nexshape-production-redis:${NEXSHAPE_IMAGE_TAG:-local}}
+    build:
+      context: ..
+      dockerfile: docker/production/redis/Dockerfile
+      args:
+        REDIS_DIGEST: ${REDIS_BASE_DIGEST:-sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     command:
       - redis-server
