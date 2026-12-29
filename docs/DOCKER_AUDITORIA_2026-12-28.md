@@ -52,7 +52,16 @@ Raiz `package.json` apenas encaminha `npm run build` → `backend/`.
 
 Mercado Pago, OpenAI, SMTP, Google OAuth/Vision, Portal Central SSO, Finance Hub, Sanctum/mobile, Asaas, omnichannel — todas mapeadas em `docker/env.production.example` / `backend/.env.example`.
 
-## 7. Correção Coolify (2026-12-28, revisão variáveis)
+## 7. Correção build Docker (2026-12-28, exit 127 no target `web`)
+
+| Item | Detalhe |
+|------|---------|
+| Causa raiz | Estágio `vendor` usava `FROM composer:2` (Alpine) com `apt-get` / `docker-php-ext-install` (Debian) → **comando inexistente → exit 127** |
+| Correção | `FROM php:8.3-cli-bookworm` + `COPY --from=composer:2 /usr/bin/composer`; extensões partilhadas via `install-php-extensions.sh` |
+| PHP runtime | `ARG PHP_VERSION=8.3` alinhado à VPS; FPM e vendor na mesma família Bookworm |
+| Compose | `build` apenas em `php` e `web`; workers usam `NEXSHAPE_PHP_IMAGE` (evita builds paralelos duplicados) |
+
+## 8. Correção Coolify (2026-12-28, revisão variáveis)
 
 | Alteração | Detalhe |
 |-----------|---------|
@@ -63,14 +72,15 @@ Mercado Pago, OpenAI, SMTP, Google OAuth/Vision, Portal Central SSO, Finance Hub
 | Duplicado | Removido `docker/.env.production.example`; canónico `docker/env.production.example` |
 | Docs | `docs/COOLIFY_VARIAVEIS_CHECKLIST.md`, rollback e base directory `docker` |
 
-## 8. Estado da validação
+## 9. Estado da validação
 
 | Verificação | Resultado |
 |-------------|-----------|
 | Análise estática compose/Dockerfile | Feito (revisão manual) |
 | `docker compose config` | **OK** (2026-12-28, após correção YAML `APP_KEY` quotada) |
 | Caminhos `context: ..` / `dockerfile` | **OK** com base Coolify `docker` |
-| `docker compose build` | **Não testado** — Docker daemon indisponível (Docker Desktop parado) |
+| `docker build` (`php-runtime` + `nginx-runtime`, `--progress=plain`, PHP 8.3) | **OK** (2026-12-28, após correção estágio `vendor` Bookworm) |
+| `docker compose build` | **Não testado** — requer `--env-file` com secrets obrigatórios (`APP_KEY`, etc.) |
 | Comunicação entre containers / persistência / permissões em runtime | **Não testado** — sem stack levantada |
 | Inicialização Laravel / filas / scheduler | **Não testado** — sem stack levantada |
 | `composer validate` | **OK** |

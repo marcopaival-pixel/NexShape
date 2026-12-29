@@ -35,10 +35,10 @@ flowchart TB
 | Serviço | Imagem | Porta exposta ao host | Função |
 |---------|--------|----------------------|--------|
 | `web` | build `nginx-runtime` | **Não** (`expose: 80` apenas) | HTTP interno; TLS no Traefik |
-| `php` | build `php-runtime` | Não | Laravel via PHP-FPM 8.2 |
-| `queue` | mesmo build PHP | Não | `queue:work redis` (filas default,pdf,webhooks,ai) |
-| `scheduler` | mesmo build PHP | Não | `schedule:work` (backups Spatie, créditos IA, Pulse, etc.) |
-| `reverb` | mesmo build PHP | **Opcional público** (`expose: 8080`) | WebSocket (protocolo Pusher); ver [BROADCASTING_PRODUCAO.md](./BROADCASTING_PRODUCAO.md) |
+| `php` | build `php-runtime` | Não | Laravel via PHP-FPM **8.3** (Bookworm) |
+| `queue` | imagem `NEXSHAPE_PHP_IMAGE` (sem `build`) | Não | `queue:work redis` (filas default,pdf,webhooks,ai) |
+| `scheduler` | imagem `NEXSHAPE_PHP_IMAGE` | Não | `schedule:work` (backups Spatie, créditos IA, Pulse, etc.) |
+| `reverb` | imagem `NEXSHAPE_PHP_IMAGE` | **Opcional público** (`expose: 8080`) | WebSocket (protocolo Pusher); ver [BROADCASTING_PRODUCAO.md](./BROADCASTING_PRODUCAO.md) |
 | `mysql` | `mysql:8.4` | **Não** | Dados persistentes |
 | `redis` | `redis:7-alpine` | **Não** | Sessão, cache, filas |
 
@@ -166,15 +166,32 @@ Documentação relacionada: [DEPLOY_NEXSHAPE.md](./DEPLOY_NEXSHAPE.md) §8, [RTO
 
 ---
 
+## Build da imagem (`docker/production/Dockerfile`)
+
+Multi-stage: **frontend** (Node 20 Bookworm) → **vendor** (PHP CLI Bookworm + binário Composer) → **php-runtime** / **nginx-runtime**.
+
+| Estágio | Base | Notas |
+|---------|------|--------|
+| `frontend` | `node:20-bookworm-slim` | `npm ci` + `vite build` |
+| `vendor` | `php:8.3-cli-bookworm` | `COPY --from=composer:2` — **não** usar `FROM composer:2` com `apt-get` (imagem Composer é **Alpine** → `apt-get` inexistente → **exit 127**) |
+| `php-runtime` | `php:8.3-fpm-bookworm` | Mesmas extensões que o estágio vendor (`install-php-extensions.sh`) |
+| `nginx-runtime` | `nginx:1.27-alpine` | Apenas `public/` + config Nginx |
+
+Extensões PHP (vendor + FPM): `bcmath`, `curl`, `exif`, `fileinfo`, `gd`, `intl`, `mbstring`, `opcache`, `pcntl`, `pdo_mysql`, `xml`, `zip`, **redis** (PECL) — alinhadas ao `composer.lock` / Laravel 11.
+
+No Compose, só **`php`** e **`web`** declaram `build`; workers reutilizam a tag `NEXSHAPE_PHP_IMAGE` para evitar builds paralelos duplicados no Coolify.
+
+---
+
 ## Validação local (homologação da stack)
 
 Na raiz do monorepo, com Docker Desktop:
 
 ```powershell
 copy docker\env.production.example docker\.env.production
-# Preencher senhas e APP_KEY
+# Preencher senhas e APP_KEY (não commitar)
 docker compose -f docker/compose.production.yaml --env-file docker/.env.production config
-docker compose -f docker/compose.production.yaml --env-file docker/.env.production build
+docker compose -f docker/compose.production.yaml --env-file docker/.env.production build --progress=plain php web
 ```
 
 Subida completa e testes HTTP dependem de secrets e migração — ver secção **Estado da validação** em [DOCKER_AUDITORIA_2026-12-28.md](./DOCKER_AUDITORIA_2026-12-28.md).
@@ -189,7 +206,7 @@ Subida completa e testes HTTP dependem de secrets e migração — ver secção 
 | `schedule:work` | Requer Laravel 11+ (projeto usa ^11.31) — validar no container |
 | OPcache `validate_timestamps=0` | Rebuild da imagem necessário a cada release de código |
 | Coolify labels Traefik | Em geral o Coolify injeta rotas; não mapear `80:80` no host |
-| Reverb / tempo real | Não incluído; feature com Echo no painel pode precisar serviço extra |
+| Reverb / tempo real | Serviço `reverb` no Compose; proxy WSS no Coolify ainda pendente em ops |
 | Backup S3 | Preparado em `.env`; integração não configurada |
 
 *Nenhum deploy foi executado nesta entrega.*

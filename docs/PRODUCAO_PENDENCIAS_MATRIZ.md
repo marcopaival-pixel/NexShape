@@ -66,7 +66,7 @@ Legenda validação: **L** = local/CI, **H** = homologação VPS, **P** = produ�
 | ID | Verificação | Evidência | L | H | P |
 |----|-------------|-----------|---|---|---|
 | F6-01 | `docker compose config` | Exit 0 com secrets dummy | OK | Pendente | Pendente |
-| F6-02 | `docker compose build` | Daemon indisponível local | **Não testado** | Pendente | Pendente |
+| F6-02 | `docker build` produção | Corrigido estágio `vendor` (exit 127) | **`docker build` php + nginx OK** (2026-12-28) | L: feito | H/P: `compose build` na VPS |
 | F6-03 | `php artisan test` | **114 testes OK** (2026-12-28, incl. `WorkerHeartbeatCommandsTest`) | OK | — | — |
 | F6-04 | Stack runtime integrada | — | **Não testado** | Pendente | Pendente |
 
@@ -78,7 +78,7 @@ Legenda validação: **L** = local/CI, **H** = homologação VPS, **P** = produ�
 
 1. **F3-03** — Cliente Android não pronto para WSS/produção (chat tempo real).
 2. **F3-04 / F6-04** — Reverb + proxy WSS não validados em homologação/produção.
-3. **F6-02 / F6-04** — Build e stack completa não exercitados neste ambiente (Docker parado).
+3. **F6-04** — Stack completa (`compose up`) não exercitada localmente (secrets + BD). Build de imagem validado (`docker build`, ver F6-02).
 
 ### Não bloqueadores para API/painel/filas/pagamentos MP
 

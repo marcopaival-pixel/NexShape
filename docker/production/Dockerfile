@@ -4,7 +4,7 @@
 # Contexto de build: raiz do monorepo (.. a partir de docker/)
 # Releases: OPcache validate_timestamps=0 exige imagem nova por deploy (ver 99-nexshape.ini).
 
-ARG PHP_VERSION=8.2
+ARG PHP_VERSION=8.3
 ARG NEXSHAPE_BUILD_VERSION=unknown
 
 FROM node:20-bookworm-slim AS frontend
@@ -21,14 +21,18 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     npm run build \
     && rm -rf node_modules
 
-FROM composer:2 AS vendor
+# composer:2 é Alpine (apk) — apt-get/docker-php-ext-install falham com exit 127.
+FROM php:${PHP_VERSION}-cli-bookworm AS vendor
 ARG NEXSHAPE_BUILD_VERSION
 WORKDIR /app
 ENV COMPOSER_ALLOW_SUPERUSER=1
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libzip-dev unzip git \
-    && docker-php-ext-install zip \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY docker/production/install-php-extensions.sh /tmp/install-php-extensions.sh
+RUN chmod +x /tmp/install-php-extensions.sh \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends git unzip \
+    && /tmp/install-php-extensions.sh \
+    && rm /tmp/install-php-extensions.sh
 COPY backend/composer.json backend/composer.lock ./
 RUN --mount=type=cache,target=/tmp/composer-cache,sharing=locked \
     COMPOSER_CACHE_DIR=/tmp/composer-cache composer install \
@@ -57,36 +61,12 @@ LABEL org.opencontainers.image.title="NexShape PHP" \
 
 ENV NEXSHAPE_BUILD_VERSION="${NEXSHAPE_BUILD_VERSION}"
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gosu \
-    curl \
-    ca-certificates \
-    libcurl4-openssl-dev \
-    libpng-dev \
-    libjpeg62-turbo-dev \
-    libfreetype6-dev \
-    libzip-dev \
-    libxml2-dev \
-    libonig-dev \
-    libicu-dev \
-    default-mysql-client \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" \
-        bcmath \
-        curl \
-        exif \
-        fileinfo \
-        gd \
-        intl \
-        mbstring \
-        opcache \
-        pcntl \
-        pdo_mysql \
-        xml \
-        zip \
-    && pecl install redis \
-    && docker-php-ext-enable redis \
-    && rm -rf /var/lib/apt/lists/*
+COPY docker/production/install-php-extensions.sh /tmp/install-php-extensions.sh
+RUN chmod +x /tmp/install-php-extensions.sh \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gosu curl ca-certificates default-mysql-client \
+    && /tmp/install-php-extensions.sh \
+    && rm /tmp/install-php-extensions.sh
 
 COPY docker/production/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY docker/production/php/php-fpm.d/zz-docker.conf /usr/local/etc/php-fpm.d/zz-docker.conf

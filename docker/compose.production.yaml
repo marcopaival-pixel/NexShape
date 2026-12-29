@@ -5,11 +5,14 @@
 
 name: nexshape-production
 
+# Build apenas em `php` (PHP-FPM) e `web` (Nginx). queue/scheduler/reverb reutilizam NEXSHAPE_PHP_IMAGE
+# para evitar builds paralelos duplicados no Coolify.
 # Imagem versionada: defina NEXSHAPE_IMAGE_TAG (ex. git SHA) no Coolify/CI para releases imutáveis.
 x-nexshape-build: &nexshape-build
   context: ..
   dockerfile: docker/production/Dockerfile
   args:
+    PHP_VERSION: ${PHP_VERSION:-8.3}
     NEXSHAPE_BUILD_VERSION: ${NEXSHAPE_IMAGE_TAG:-local}
 
 # Variáveis Laravel compartilhadas (php, queue, scheduler, reverb).
@@ -233,9 +236,6 @@ services:
 
   queue:
     image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
-    build:
-      <<: *nexshape-build
-      target: php-runtime
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
@@ -273,9 +273,6 @@ services:
 
   scheduler:
     image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
-    build:
-      <<: *nexshape-build
-      target: php-runtime
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
@@ -310,9 +307,6 @@ services:
   # Coolify: publicar porta 8080 (ou proxy WSS) — ver docs/BROADCASTING_PRODUCAO.md
   reverb:
     image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
-    build:
-      <<: *nexshape-build
-      target: php-runtime
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
