@@ -106,8 +106,10 @@ RUN chmod +x /tmp/install-php-extensions.sh \
     && apt-get install -y --no-install-recommends ca-certificates default-mysql-client \
     && NEXSHAPE_PURGE_PHP_BUILD_DEPS=1 /tmp/install-php-extensions.sh \
     && rm /tmp/install-php-extensions.sh \
-    && apt-get purge -y curl 2>/dev/null || true \
+    && apt-get purge -y curl \
     && if command -v curl >/dev/null 2>&1; then echo "FATAL: curl CLI must not be in php-runtime" >&2; exit 1; fi \
+    && php -r 'if (!extension_loaded("curl")) { fwrite(STDERR, "FATAL: ext-curl missing after curl CLI purge\n"); exit(1); }' \
+    && php -r '$v=curl_version(); if (!is_array($v) || empty($v["version"])) { fwrite(STDERR, "FATAL: libcurl unavailable\n"); exit(1); }' \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 

@@ -34,13 +34,37 @@ Isto é distinto de **«Deploy blocked»** por CVE acima do limiar (nesse caso o
 4. Reproduzir scan como o Coolify (ajustar tag):
    ```bash
    NEXSHAPE_IMAGE_TAG=<tag> bash docker/production/scan-production-images.sh
-   # ou manual:
-   grype nexshape-production-web:<tag> -o json | head
-   syft nexshape-production-php:<tag> -o cyclonedx-json | head
+   # Relatórios completos (sem truncar):
+   ls -la /root/nexshape-security/<tag>/
+   cat /root/nexshape-security/<tag>/summary.txt
    ```
-5. Se manual OK e Coolify falha: **Redeploy** após `docker builder prune` (apenas cache, **não** `-v`).
-6. Atualizar Coolify para último patch **4.7.x** se changelog mencionar security scanner fix.
-7. Alternativa operacional: publicar imagens via GHCR (workflow `docker-production.yml`) e `NEXSHAPE_PULL_POLICY=always` + tags imutáveis — o scan às vezes estabiliza com pull em vez de build paralelo.
+5. **Classificar a falha** (não misturar categorias):
+
+| Fase | Sintoma no log | Evidência |
+|------|----------------|-----------|
+| Acesso à imagem | `image not found`, `pull access denied` | `docker image inspect nexshape-production-php:<tag>` |
+| SBOM (Syft) | timeout/OOM, JSON vazio | `.../sbom.cyclonedx.json` ausente ou inválido em `/root/nexshape-security/<tag>/` |
+| Grype no SBOM | erro de parse, DB download | `grype.json` ausente; `scanner-versions.txt` |
+| Trivy direto | DB/registry | `trivy.json` ausente |
+| Reprovação Strict | lista CVE, exit 2 do script | `grype.txt` / `trivy.txt` com achados HIGH+ |
+
+6. Comparar com host:
+   ```bash
+   # Backend docker (padrão se CLI não instalado):
+   NEXSHAPE_SCANNER_BACKEND=docker NEXSHAPE_IMAGE_TAG=<tag> bash docker/production/scan-production-images.sh
+   echo $?   # 0=OK, 1=operacional, 2=política
+   ```
+7. Se manual OK e Coolify falha: **Redeploy** após `docker builder prune` (apenas cache, **não** `-v`).
+8. Atualizar Coolify para último patch **4.7.x** se changelog mencionar security scanner fix.
+9. Alternativa operacional: publicar imagens via GHCR (workflow `docker-production.yml`) e `NEXSHAPE_PULL_POLICY=always` + tags imutáveis — o scan às vezes estabiliza com pull em vez de build paralelo.
+
+## Status investigação «scan could not run»
+
+| Etapa | Estado |
+|-------|--------|
+| Script VPS alinhado (SBOM integral, 4 imagens, sem `\|\| true`) | **Implementado** no repositório |
+| Reprodução no painel Coolify com log completo | **Pendente** — necessário deploy de teste |
+| Declarar problema resolvido | **Não** — aguarda teste real Coolify |
 
 ## O que **não** fazer
 
