@@ -116,7 +116,8 @@ RUN chmod +x /tmp/install-php-extensions.sh \
 COPY docker/production/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY docker/production/php/php-fpm.d/zz-docker.conf /usr/local/etc/php-fpm.d/zz-docker.conf
 COPY docker/production/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# 0755 explícito: chmod +x em COPY 0600 (Windows) deixa 0711 — www-data não lê scripts via gosu.
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
 WORKDIR /var/www/html
 
@@ -126,14 +127,17 @@ RUN mkdir -p storage/framework/{cache,sessions,views,testing} storage/logs boots
     && chown -R www-data:www-data storage bootstrap/cache
 
 COPY docker/production/validate-build-arch.sh /usr/local/bin/nexshape-validate-build-arch.sh
-RUN chmod +x /usr/local/bin/nexshape-validate-build-arch.sh \
+COPY docker/production/validate-entrypoint-permissions.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh
+RUN chmod 0755 /usr/local/bin/nexshape-validate-build-arch.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh \
     && apt-get update \
     && apt-get install -y --no-install-recommends file \
     && nexshape-validate-build-arch.sh \
+    && nexshape-validate-entrypoint-permissions.sh \
     && apt-get purge -y file \
     && apt-get autoremove -y \
     && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
 USER root
 
