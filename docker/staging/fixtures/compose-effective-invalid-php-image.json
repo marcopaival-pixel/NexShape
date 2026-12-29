@@ -1,0 +1,29 @@
+{
+  "name": "nexshape-staging-1",
+  "networks": {
+    "nexshape-staging": {
+      "name": "nexshape-staging-1-net",
+      "driver": "bridge",
+      "internal": true,
+      "ipam": {}
+    }
+  },
+  "services": {
+    "php": {
+      "image": "nexshape-production-php:latest",
+      "networks": { "nexshape-staging": null },
+      "environment": {
+        "APP_ENV": "staging",
+        "DB_DATABASE": "nexshape_staging",
+        "DB_HOST": "mysql",
+        "REDIS_HOST": "redis"
+      }
+    }
+  },
+  "volumes": {
+    "nexshape-staging-mysql": { "name": "nexshape-staging-1-mysql" },
+    "nexshape-staging-redis": { "name": "nexshape-staging-1-redis" },
+    "nexshape-staging-storage": { "name": "nexshape-staging-1-storage" },
+    "nexshape-staging-bootstrap-cache": { "name": "nexshape-staging-1-bootstrap-cache" }
+  }
+}

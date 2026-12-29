@@ -43,6 +43,7 @@ Documentação operacional: [docs/DOCKER_PRODUCAO_COOLIFY.md](../docs/DOCKER_PRO
 | Artefacto | Descrição |
 |-----------|-----------|
 | [compose.staging.yaml](./compose.staging.yaml) | Stack espelhada para C1–C15; rede/volumes/credenciais **exclusivos** |
+| [compose.staging.network-internal.yaml](./compose.staging.network-internal.yaml) | Override VPS — `internal: true` na rede staging |
 | [env.staging.example](./env.staging.example) | Modelo — copiar para `docker/.env.staging` |
 | [staging/staging-ops.sh](./staging/staging-ops.sh) | `init`, `validate`, `validate-config`, `generate-env`, `rollback` |
 | [staging/test-staging-ops.sh](./staging/test-staging-ops.sh) | Testes dos guards de isolamento |

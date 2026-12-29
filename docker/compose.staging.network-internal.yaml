@@ -1,0 +1,5 @@
+# Override VPS — rede bridge sem gateway externo (Internal=true na config efetiva).
+# Sempre aplicar após docker/compose.staging.yaml (ver staging-ops.sh).
+networks:
+  nexshape-staging:
+    internal: true

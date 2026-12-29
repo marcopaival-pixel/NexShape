@@ -7,8 +7,24 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OPS="${ROOT}/docker/staging/staging-ops.sh"
 GUARDS="${ROOT}/docker/staging/staging-guards.sh"
 FIXTURE_JSON="${ROOT}/docker/staging/fixtures/compose-effective-valid.json"
+FIXTURE_ROLLBACK="${ROOT}/docker/staging/fixtures/compose-effective-rollback-poc.json"
+FIXTURE_BAD_IMAGE="${ROOT}/docker/staging/fixtures/compose-effective-invalid-php-image.json"
+NETWORK_OVERRIDE="${ROOT}/docker/compose.staging.network-internal.yaml"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+
+run_python3() {
+    if command -v python3 >/dev/null 2>&1 && python3 -c "import sys" >/dev/null 2>&1; then
+        python3 "$@"
+        return
+    fi
+    if command -v py >/dev/null 2>&1; then
+        py -3 "$@"
+        return
+    fi
+    echo "FATAL: python3 ou py -3 necessário para testes de validate-compose-config" >&2
+    exit 1
+}
 
 echo "==> bash -n"
 bash -n "$OPS"
@@ -33,7 +49,10 @@ write_valid_env() {
 MOCK_COMPOSE_CONFIG_CMD="cat \"${FIXTURE_JSON}\""
 
 run_guards() {
-    ENV_FILE="$1" CANONICAL_ENV="$1" COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" PROJECT_NAME=nexshape-staging-1 \
+    ENV_FILE="$1" CANONICAL_ENV="$1" \
+        COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" \
+        COMPOSE_NETWORK_ISOLATION="$NETWORK_OVERRIDE" \
+        PROJECT_NAME=nexshape-staging-1 \
         NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 \
         NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
         bash -c "source '$GUARDS'; require_staging_guards"
@@ -57,15 +76,34 @@ ENV_OK="${TMP}/.env.staging"
 write_valid_env "$ENV_OK"
 
 echo "==> validate-compose-config.py (fixture VPS)"
-python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_JSON"
-echo OK fixture
+run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_JSON"
+run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_ROLLBACK"
+echo OK fixture VPS + rollback alpine-poc
+
+expect_fail "imagem :latest não autorizada" \
+    run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_BAD_IMAGE"
+
+echo "==> parse_users_table_count_output (regressão seed)"
+# shellcheck source=docker/staging/staging-guards.sh
+source "$GUARDS"
+count="$(parse_users_table_count_output 0 "3")"
+[ "$count" = "3" ] || { echo "FATAL: contagem 3" >&2; exit 1; }
+count="$(parse_users_table_count_output 0 "0")"
+[ "$count" = "0" ] || { echo "FATAL: contagem 0" >&2; exit 1; }
+expect_fail "erro MySQL não vira zero" parse_users_table_count_output 1 "ERROR 1045"
+expect_fail "tabela users inexistente (-1)" parse_users_table_count_output 0 "-1"
+expect_fail "saída não numérica" parse_users_table_count_output 0 "null"
+echo OK users_table_count
 
 echo "==> guards válidos"
 run_guards "$ENV_OK"
 echo OK guards válidos
 
 echo "==> require_staging_guards + retorno (regressão trap json_tmp)"
-ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" PROJECT_NAME=nexshape-staging-1 \
+ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" \
+    COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" \
+    COMPOSE_NETWORK_ISOLATION="$NETWORK_OVERRIDE" \
+    PROJECT_NAME=nexshape-staging-1 \
     NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 \
     NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
     bash -c "set -euo pipefail; source '$GUARDS'; require_staging_guards; echo POST_REQUIRE_GUARDS"
@@ -92,7 +130,10 @@ expect_fail "NEXSHAPE_STAGING_ENV_FILE não canónico" \
         bash -c "source '$GUARDS'; ENV_FILE='$ENV_CANON'; CANONICAL_ENV='${ROOT}/docker/.env.staging'; require_staging_guards"
 
 expect_fail "mock compose sem ALLOW" \
-    env ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" PROJECT_NAME=nexshape-staging-1 \
+    env ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" \
+    COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" \
+    COMPOSE_NETWORK_ISOLATION="$NETWORK_OVERRIDE" \
+    PROJECT_NAME=nexshape-staging-1 \
         NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
         bash -c "source '$GUARDS'; require_staging_guards"
 
@@ -102,6 +143,7 @@ echo "$out" | grep -q '^APP_KEY=base64:' || { echo "FATAL: sem APP_KEY" >&2; exi
 echo OK generate-env
 
 echo "==> tags VPS em env.staging.example"
+grep -q 'nexshape-production-php:alpine-e0cadb9' "${ROOT}/docker/env.staging.example"
 grep -q 'nexshape-production-web:7218ea4' "${ROOT}/docker/env.staging.example"
 grep -q 'nexshape-production-mysql:c197221' "${ROOT}/docker/env.staging.example"
 grep -q 'nexshape-production-redis:c197221' "${ROOT}/docker/env.staging.example"

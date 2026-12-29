@@ -4,12 +4,13 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMPOSE_FILE="${REPO_ROOT}/docker/compose.staging.yaml"
+COMPOSE_NETWORK_ISOLATION="${REPO_ROOT}/docker/compose.staging.network-internal.yaml"
 CANONICAL_ENV="${REPO_ROOT}/docker/.env.staging"
 ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-$CANONICAL_ENV}"
 PROJECT_NAME="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
 EVIDENCE_DIR="${NEXSHAPE_STAGING_EVIDENCE:-/root/nexshape-security/staging-homolog-$(date +%Y%m%d)}"
 
-COMPOSE=(docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
+COMPOSE=(docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" -f "$COMPOSE_NETWORK_ISOLATION" --env-file "$ENV_FILE")
 
 # shellcheck source=docker/staging/staging-guards.sh
 . "$(dirname "$0")/staging-guards.sh"
@@ -48,10 +49,11 @@ mysql_app_probe() {
 }
 
 users_table_count() {
-    local user pass db out
+    local user pass db out rc
     user="$(env_var_from_file DB_USERNAME)"
     pass="$(env_var_from_file DB_PASSWORD)"
     db="$(env_var_from_file DB_DATABASE)"
+    set +e
     out="$("${COMPOSE[@]}" exec -T mysql mysql -h 127.0.0.1 -u"$user" -p"$pass" -Nse \
         "SELECT IF(
             EXISTS(
@@ -59,9 +61,11 @@ users_table_count() {
                 WHERE table_schema = '${db}' AND table_name = 'users'
             ),
             (SELECT COUNT(*) FROM \`${db}\`.users),
-            0
-        )" 2>/dev/null)" || out="0"
-    printf '%s' "${out:-0}"
+            -1
+        )" "$db" 2>&1)"
+    rc=$?
+    set -e
+    parse_users_table_count_output "$rc" "$out"
 }
 
 cmd_init() {
@@ -81,8 +85,8 @@ cmd_init() {
         php php artisan migrate --force --no-interaction
 
     local users
-    users="$(users_table_count)"
-    if [ "${users:-0}" = "0" ]; then
+    users="$(users_table_count)" || exit 1
+    if [ "$users" = "0" ]; then
         echo "==> Seed sintético (DatabaseSeeder — dados modelo, sem integrações externas)..."
         "${COMPOSE[@]}" run --rm --no-deps \
             -e RUN_MIGRATIONS=false \

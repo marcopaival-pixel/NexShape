@@ -17,14 +17,18 @@ STAGING_VOLUMES = frozenset(
         "nexshape-staging-1-bootstrap-cache",
     }
 )
+# Tags explícitas — sem wildcards. alpine-poc = rollback staging; alpine-e0cadb9 = homologada VPS.
 ALLOWED_IMAGES = frozenset(
     {
+        "nexshape-production-php:alpine-e0cadb9",
         "nexshape-production-php:alpine-poc",
         "nexshape-production-web:7218ea4",
         "nexshape-production-mysql:c197221",
         "nexshape-production-redis:c197221",
     }
 )
+FORBIDDEN_IMAGE_SUFFIXES = (":latest",)
+FORBIDDEN_IMAGE_SUBSTRINGS = ("*",)
 PHP_ENV_SERVICES = frozenset({"php", "queue", "scheduler", "reverb"})
 FORBIDDEN_SUBSTRINGS = (
     "projetoacademia",
@@ -69,6 +73,11 @@ def _check_networks(cfg: dict[str, Any]) -> None:
             _fail("rede externa não permitida no staging 1")
         name = net.get("name") or _key
         names.add(name)
+        if name == STAGING_NETWORK and net.get("internal") is not True:
+            _fail(
+                f"rede {STAGING_NETWORK} deve ter internal=true "
+                "(override docker/compose.staging.network-internal.yaml)"
+            )
     if names != {STAGING_NETWORK}:
         _fail(f"rede exclusiva deve ser {STAGING_NETWORK} (got: {sorted(names)})")
 
@@ -94,6 +103,17 @@ def _check_volumes_top(cfg: dict[str, Any]) -> None:
             _fail(f"volumes não autorizados: {sorted(extra)}")
 
 
+def _assert_image_allowed(svc_name: str, image: str) -> None:
+    for sub in FORBIDDEN_IMAGE_SUBSTRINGS:
+        if sub in image:
+            _fail(f"imagem com curinga não permitida em {svc_name!r}: {image}")
+    for suffix in FORBIDDEN_IMAGE_SUFFIXES:
+        if image.endswith(suffix) or image == suffix.lstrip(":"):
+            _fail(f"tag :latest não permitida em {svc_name!r}: {image}")
+    if image not in ALLOWED_IMAGES:
+        _fail(f"imagem não autorizada em {svc_name!r}: {image}")
+
+
 def _check_services(cfg: dict[str, Any]) -> None:
     services = cfg.get("services") or {}
     if not services:
@@ -106,8 +126,7 @@ def _check_services(cfg: dict[str, Any]) -> None:
         image = svc.get("image")
         if not image:
             _fail(f"serviço {svc_name!r} sem image")
-        if image not in ALLOWED_IMAGES:
-            _fail(f"imagem não autorizada em {svc_name!r}: {image}")
+        _assert_image_allowed(svc_name, image)
 
         for net in (svc.get("networks") or {}).keys():
             if net != "nexshape-staging":

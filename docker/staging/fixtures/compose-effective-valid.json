@@ -4,6 +4,7 @@
     "nexshape-staging": {
       "name": "nexshape-staging-1-net",
       "driver": "bridge",
+      "internal": true,
       "ipam": {}
     }
   },
@@ -100,7 +101,7 @@
         "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-poc",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-e0cadb9",
         "NEXSHAPE_PULL_POLICY": "never",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
         "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:7218ea4",
@@ -144,7 +145,7 @@
         "VITE_REVERB_SCHEME": "http",
         "WHATSAPP_DRIVER": "none"
       },
-      "image": "nexshape-production-php:alpine-poc",
+      "image": "nexshape-production-php:alpine-e0cadb9",
       "logging": {
         "driver": "json-file",
         "options": {
@@ -244,7 +245,7 @@
         "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-poc",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-e0cadb9",
         "NEXSHAPE_PULL_POLICY": "never",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
         "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:7218ea4",
@@ -288,7 +289,7 @@
         "VITE_REVERB_SCHEME": "http",
         "WHATSAPP_DRIVER": "none"
       },
-      "image": "nexshape-production-php:alpine-poc",
+      "image": "nexshape-production-php:alpine-e0cadb9",
       "logging": {
         "driver": "json-file",
         "options": {
@@ -422,7 +423,7 @@
         "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-poc",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-e0cadb9",
         "NEXSHAPE_PULL_POLICY": "never",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
         "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:7218ea4",
@@ -466,7 +467,7 @@
         "VITE_REVERB_SCHEME": "http",
         "WHATSAPP_DRIVER": "none"
       },
-      "image": "nexshape-production-php:alpine-poc",
+      "image": "nexshape-production-php:alpine-e0cadb9",
       "logging": {
         "driver": "json-file",
         "options": {
@@ -567,7 +568,7 @@
         "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-poc",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-e0cadb9",
         "NEXSHAPE_PULL_POLICY": "never",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
         "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:7218ea4",
@@ -611,7 +612,7 @@
         "VITE_REVERB_SCHEME": "http",
         "WHATSAPP_DRIVER": "none"
       },
-      "image": "nexshape-production-php:alpine-poc",
+      "image": "nexshape-production-php:alpine-e0cadb9",
       "logging": {
         "driver": "json-file",
         "options": {

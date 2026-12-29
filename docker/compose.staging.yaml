@@ -59,7 +59,7 @@ services:
 
   php:
     platform: linux/amd64
-    image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE (ex. nexshape-production-php:alpine-poc)}
+    image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE (ex. nexshape-production-php:alpine-e0cadb9)}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
     restart: unless-stopped
     <<: *staging-php-env

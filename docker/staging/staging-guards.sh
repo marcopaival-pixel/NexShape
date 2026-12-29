@@ -10,6 +10,34 @@ STAGING_GUARD_VARS=(
     NEXSHAPE_STAGING_PROJECT
 )
 
+# Interpreta saída da sonda users: -1 = tabela inexistente; 0+ = contagem; erro de consulta ≠ zero.
+parse_users_table_count_output() {
+    local rc="$1" out="${2//$'\r'/}"
+
+    if [ "$rc" -ne 0 ]; then
+        echo "FATAL: consulta MySQL users falhou (exit ${rc}): ${out:-<sem saída>}" >&2
+        return 1
+    fi
+    out="$(printf '%s' "$out" | tr -d '[:space:]')"
+    if [ -z "$out" ]; then
+        echo "FATAL: consulta MySQL users retornou vazio (não assumir zero)" >&2
+        return 1
+    fi
+    if ! [[ "$out" =~ ^-?[0-9]+$ ]]; then
+        echo "FATAL: resposta MySQL users inválida (esperado inteiro): ${out}" >&2
+        return 1
+    fi
+    if [ "$out" = "-1" ]; then
+        echo "FATAL: tabela users inexistente em nexshape_staging após migrate" >&2
+        return 1
+    fi
+    if [ "$out" -lt 0 ]; then
+        echo "FATAL: contagem users negativa inesperada: ${out}" >&2
+        return 1
+    fi
+    printf '%s' "$out"
+}
+
 env_var_from_file() {
     local key="$1"
     grep -E "^${key}=" "$ENV_FILE" 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '\r' || true
@@ -162,7 +190,17 @@ assert_compose_effective_config() {
 
         reject_compose_config_mock_bypass || exit 1
 
-        compose_cmd=(docker compose -p "$STAGING_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --format json)
+        local network_iso="${COMPOSE_NETWORK_ISOLATION:-}"
+        if [ -z "$network_iso" ]; then
+            network_iso="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/docker/compose.staging.network-internal.yaml"
+        fi
+        compose_cmd=(
+            docker compose -p "$STAGING_PROJECT_NAME"
+            -f "$COMPOSE_FILE"
+            -f "$network_iso"
+            --env-file "$ENV_FILE"
+            config --format json
+        )
         if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
             compose_cmd=(bash -c "$NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD")
         fi

@@ -1,8 +1,10 @@
 # Plano executável — homologação funcional staging 1 (C1–C15)
 
 **Prioridade:** imediata (paralelo ao aguardo upstream SQLite Alpine).  
-**Imagem PHP:** `nexshape-production-php:alpine-poc` — **já validada na VPS** (build, extensões, `composer audit`, Trivy 0 H/C).  
-**Imagens fixas na VPS (sem rebuild nesta fase):** PHP `alpine-poc`, Web `7218ea4`, MySQL/Redis `c197221`, `NEXSHAPE_PULL_POLICY=never`.  
+**Imagem PHP (homologada):** `nexshape-production-php:alpine-e0cadb9` — commit `e0cadb9`, ID `sha256:9c635acd…50db0` (build/validação VPS, PHP 8.3.38, Laravel 12.78.0).  
+**Rollback staging (allowlist):** `nexshape-production-php:alpine-poc` — somente reverter tag no `.env.staging` da VPS, sem alterar guards Strict.  
+**Imagens fixas na VPS (sem rebuild nesta fase):** PHP `alpine-e0cadb9`, Web `7218ea4`, MySQL/Redis `c197221`, `NEXSHAPE_PULL_POLICY=never`.  
+**Rede:** aplicar override `docker/compose.staging.network-internal.yaml` (`internal: true` na config efetiva).  
 **Segurança:** reprovações de política documentadas em [SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) — **NO-GO produção** inalterado.  
 **Compose produção:** **não** modificado — usar somente `docker/compose.staging.yaml`.
 
@@ -38,6 +40,7 @@
 | Arquivo | Função |
 |---------|--------|
 | `docker/compose.staging.yaml` | Stack completa (web, php, queue, scheduler, reverb, mysql, redis) |
+| `docker/compose.staging.network-internal.yaml` | Override VPS — rede `nexshape-staging-1-net` com `internal: true` |
 | `docker/env.staging.example` | Modelo de variáveis — base para `generate-env --write` |
 | `docker/staging/validate-compose-config.py` | Validação estrutural do `docker compose config --format json` |
 | `docker/staging/fixtures/compose-effective-valid.json` | Fixture de config efetiva (testes / referência) |

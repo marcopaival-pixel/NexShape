@@ -1,6 +1,7 @@
 # Matriz de validação — PHP Alpine POC
 
-**Imagem:** `nexshape-production-php:alpine-poc`  
+**Imagem POC:** `nexshape-production-php:alpine-poc`  
+**Imagem staging 1 homologada (VPS):** `nexshape-production-php:alpine-e0cadb9` — commit `e0cadb90cbd48c24a82a47f6c82a060a872e736c`, digest `sha256:9c635acdff8e80efb2b19bf1e71a260f702d80c053f454795f02d5aa1df50db0` (allowlist + rollback `alpine-poc` em `validate-compose-config.py`).  
 **Branch:** `security/poc-php-alpine-production`  
 **Commit de referência (ajustes pontuais):** `e4a04f5b8d8bfc44d74ee7011c4a64d3ed2ea104`  
 **Ambiente alvo dos testes funcionais:** staging / compose de teste (nunca produção Coolify com Strict em NO-GO).
