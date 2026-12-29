@@ -23,6 +23,10 @@ if ! docker run --rm --platform linux/amd64 --entrypoint /usr/local/bin/nexshape
     fail "nexshape-validate-build-arch.sh failed inside $IMAGE"
 fi
 
+if ! docker run --rm --platform linux/amd64 --entrypoint /usr/local/bin/nexshape-validate-entrypoint-permissions.sh "$IMAGE"; then
+    fail "nexshape-validate-entrypoint-permissions.sh failed inside $IMAGE"
+fi
+
 if ! docker run --rm --platform linux/amd64 --entrypoint php "$IMAGE" artisan --version; then
     fail "php artisan --version failed — Laravel CLI not functional"
 fi

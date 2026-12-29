@@ -16,7 +16,22 @@ fix_volume_permissions() {
     if [ "$(id -u)" != "0" ]; then
         return 0
     fi
-    chown -R "${WWW_DATA_USER}:${WWW_DATA_USER}" storage bootstrap/cache 2>/dev/null || true
+    ensure_runtime_directories
+    for dir in storage bootstrap/cache; do
+        if [ ! -d "$dir" ]; then
+            echo "ERRO: diretório ausente após bootstrap: ${dir}" >&2
+            exit 1
+        fi
+        if ! chown -R "${WWW_DATA_USER}:${WWW_DATA_USER}" "$dir"; then
+            echo "ERRO: chown falhou em ${dir} (volume montado com dono/permissões incompatíveis?)" >&2
+            exit 1
+        fi
+        if ! find "$dir" -type d -exec chmod 775 {} +; then
+            echo "ERRO: chmod de diretórios falhou em ${dir}" >&2
+            exit 1
+        fi
+        find "$dir" -type f -exec chmod 664 {} + 2>/dev/null || true
+    done
 }
 
 ensure_runtime_directories() {
