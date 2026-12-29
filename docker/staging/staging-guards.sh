@@ -148,31 +148,42 @@ validate_no_prod_integrations() {
 }
 
 assert_compose_effective_config() {
-    local script_dir json_tmp compose_cmd
+    local script_dir rc=0
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    json_tmp="$(mktemp)"
-    trap 'rm -f "$json_tmp"' RETURN
 
-    reject_compose_config_mock_bypass || return 1
+    # Subshell + trap EXIT: evita RETURN trap vazando para o caller (set -u + json_tmp).
+    (
+        set -euo pipefail
+        local json_tmp compose_cmd py_rc
 
-    compose_cmd=(docker compose -p "$STAGING_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --format json)
-    if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
-        compose_cmd=(bash -c "$NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD")
-    fi
+        json_tmp="$(mktemp)"
+        chmod 600 "$json_tmp"
+        trap 'rm -f "$json_tmp"' EXIT
 
-    if ! "${compose_cmd[@]}" >"$json_tmp" 2>/dev/null; then
-        echo "FATAL: docker compose config --format json falhou — verifique $ENV_FILE" >&2
-        return 1
-    fi
+        reject_compose_config_mock_bypass
 
-    if ! command -v python3 >/dev/null 2>&1; then
-        echo "FATAL: python3 necessário para validação estrutural do Compose" >&2
-        return 1
-    fi
+        compose_cmd=(docker compose -p "$STAGING_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --format json)
+        if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
+            compose_cmd=(bash -c "$NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD")
+        fi
 
-    if ! python3 "${script_dir}/validate-compose-config.py" "$json_tmp"; then
-        return 1
-    fi
+        if ! "${compose_cmd[@]}" >"$json_tmp" 2>/dev/null; then
+            echo "FATAL: docker compose config --format json falhou — verifique $ENV_FILE" >&2
+            exit 1
+        fi
+
+        if ! command -v python3 >/dev/null 2>&1; then
+            echo "FATAL: python3 necessário para validação estrutural do Compose" >&2
+            exit 1
+        fi
+
+        set +e
+        python3 "${script_dir}/validate-compose-config.py" "$json_tmp"
+        py_rc=$?
+        set -e
+        exit "$py_rc"
+    ) || rc=$?
+    return "$rc"
 }
 
 require_staging_guards() {
@@ -183,5 +194,5 @@ require_staging_guards() {
     reject_placeholder_secrets || return 1
     validate_staging_database_name || return 1
     validate_no_prod_integrations || return 1
-    assert_compose_effective_config || return 1
+    assert_compose_effective_config || return $?
 }

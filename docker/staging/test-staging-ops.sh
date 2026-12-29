@@ -64,6 +64,13 @@ echo "==> guards válidos"
 run_guards "$ENV_OK"
 echo OK guards válidos
 
+echo "==> require_staging_guards + retorno (regressão trap json_tmp)"
+ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" PROJECT_NAME=nexshape-staging-1 \
+    NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 \
+    NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
+    bash -c "set -euo pipefail; source '$GUARDS'; require_staging_guards; echo POST_REQUIRE_GUARDS"
+echo OK regressão json_tmp
+
 ENV_BAD_DB="${TMP}/bad-db.env"
 write_valid_env "$ENV_BAD_DB"
 sed -i.bak 's|^DB_DATABASE=.*|DB_DATABASE=projetoacademia|' "$ENV_BAD_DB"
