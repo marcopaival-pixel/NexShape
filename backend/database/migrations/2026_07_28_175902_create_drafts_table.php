@@ -17,7 +17,9 @@ return new class extends Migration
 
         Schema::create('drafts', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            // users.id é increments() → INT UNSIGNED; foreignId() gera BIGINT e quebra no MySQL 8.4.
+            $table->unsignedInteger('user_id');
+            $table->foreign('user_id')->references('id')->on('users')->cascadeOnDelete();
             $table->string('identifier')->index()->comment('Identificador único do formulário ou registro');
             $table->json('payload')->comment('Os dados do rascunho (pode ser criptografado se necessário)');
             $table->timestamp('expires_at')->nullable()->index();

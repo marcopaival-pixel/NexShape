@@ -16,6 +16,61 @@ defaults:
     working-directory: backend
 
 jobs:
+  mysql-migrations:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: nexshape_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: nexshape_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_mysql, openssl, curl, fileinfo, zip, xml
+          coverage: none
+
+      - name: Prepare Laravel directories
+        run: |
+          mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/framework/testing
+          mkdir -p storage/logs bootstrap/cache
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Static FK audit (migrations)
+        run: php scripts/audit_migration_foreign_keys.php
+
+      - name: Run full migration chain on MySQL 8.4
+        run: |
+          php artisan migrate:fresh --force
+          php artisan migrate --force
+          php artisan migrate:status
+
+      - name: MySQL migration regression tests
+        run: vendor/bin/phpunit --group=mysql
+
   test:
     runs-on: ubuntu-latest
 
