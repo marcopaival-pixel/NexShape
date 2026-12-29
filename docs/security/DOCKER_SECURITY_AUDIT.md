@@ -1,6 +1,6 @@
 # Auditoria de segurança Docker — NexShape (produção)
 
-**Data:** 2026-12-28 (validação local)  
+**Data:** 2026-12-29 (PHP/Web + MySQL/Redis)  
 **Ambiente alvo:** VPS Hostinger, Coolify v4.7.13, política **Strict**  
 **Compose:** `docker/compose.production.yaml`  
 **Export do scanner:** `docs/nex-shapemain-eteqmce5vtxizh13kg21blwc-vulnerabilities-2026-12-29.json`  
@@ -10,8 +10,8 @@
 
 | Componente | Imagem / build | Papel |
 |------------|----------------|--------|
-| `web` | `docker/production/Dockerfile` → `nginx-runtime` | Nginx 1.27-alpine |
-| `php`, `queue`, `scheduler`, `reverb` | `php-runtime` | PHP 8.3 FPM Bookworm |
+| `web` | `docker/production/Dockerfile` → `nginx-runtime` | **nginx stable-alpine** (1.30.x / Alpine 3.24) + `apk upgrade` |
+| `php`, `queue`, `scheduler`, `reverb` | `php-runtime` | PHP 8.3 FPM Bookworm @ digest + `apt upgrade` + sem `-dev` no runtime |
 | `mysql` | **`docker/mysql/Dockerfile.production`** (antes: `mysql:8.4` upstream) | MySQL **8.4.13** LTS |
 | `redis` | **`docker/production/redis/Dockerfile`** (antes: `redis:7-alpine`) | Sessão, cache, filas |
 

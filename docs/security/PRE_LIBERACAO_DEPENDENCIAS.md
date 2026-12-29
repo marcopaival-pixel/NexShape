@@ -1,20 +1,20 @@
 # Gate de dependências — antes da liberação pública
 
 **Escopo:** riscos **fora** do bloqueio Coolify MySQL (118 CVEs), mas relevantes para exposição HTTP da aplicação.  
-**Última varredura local:** 2026-12-28 (estação de desenvolvimento). **Não** equivale a auditoria de produção na VPS.
+**Última varredura local:** 2026-12-29 (estação de desenvolvimento). **Não** equivale a auditoria de produção na VPS.
 
 ## Composer (`backend/`)
 
 Comando: `composer audit --format=json`
 
-| Severidade | Contagem |
-|------------|----------|
-| Critical | 4 |
-| High | 42 |
-| Medium | 110 |
-| Low | 34 |
+| Ciclo | Advisories | Pacotes afetados |
+|-------|------------|------------------|
+| Antes (11.51.0) | 190 | 30 |
+| **Após update 11.57.2** | **44** | **6** |
 
-Pacotes com critical/high (amostra): `laravel/framework` (incl. critical), `guzzlehttp/guzzle`, `league/commonmark`, `egulias/email-validator`, `laravel/reverb`, `laravel/serializable-closure`.
+Pacotes ainda com critical/high (amostra): `laravel/framework` (DoS sem backport 11.x), `laravel/reverb` (&lt;1.14 — requer Laravel 12), transitivos dev-only `symfony/yaml` (fora do `--no-dev`).
+
+Detalhes: [PHP_WEB_REMEDIATION.md](./PHP_WEB_REMEDIATION.md).
 
 **Runtime produção:** imagem `php-runtime` usa `composer install --no-dev`. Pacotes **only-dev** do audit podem não estar no container; **framework e dependências de produção** permanecem.
 

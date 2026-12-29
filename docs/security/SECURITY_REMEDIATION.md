@@ -10,7 +10,9 @@ Desbloquear deploy **sem** relaxar política **Strict**, **sem** perda de dados,
 |----------|---------|
 | `docker/mysql/Dockerfile.production` | Imagem MySQL endurecida |
 | `docker/production/redis/Dockerfile` | Imagem Redis 7 Alpine + `apk upgrade` (stable 3.22) |
-| `docker/compose.production.yaml` | `mysql` com `build` + `NEXSHAPE_MYSQL_IMAGE`; `redis` com `build` + `NEXSHAPE_REDIS_IMAGE` |
+| `docker/production/Dockerfile` | PHP digest + `apt upgrade` + purge `-dev`; Web **nginx stable-alpine 3.24** + `apk upgrade` |
+| `backend/composer.lock` | Laravel **11.57.2**, Symfony **7.4.27**, Guzzle/jmespath/dompdf/phpseclib corrigidos |
+| `docker/compose.production.yaml` | `mysql`/`redis` build + `PHP_BASE_DIGEST` / `NGINX_BASE_DIGEST` |
 | `docker/mysql/scripts/export_vuln_matrix.py` | Regenera matriz a partir do JSON Coolify |
 | `docs/security/REDIS_REMEDIATION.md` | Evidências Trivy/Grype e runbook Redis |
 
