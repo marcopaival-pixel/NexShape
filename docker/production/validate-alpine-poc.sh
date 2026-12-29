@@ -9,10 +9,21 @@ DEBIAN_REF_TAG="${NEXSHAPE_DEBIAN_COMPARE_TAG:-112eb82}"
 DEBIAN_IMAGE="${NEXSHAPE_PHP_DEBIAN_IMAGE:-nexshape-production-php:${DEBIAN_REF_TAG}}"
 REPORT_ROOT="${NEXSHAPE_ALPINE_REPORT_DIR:-/root/nexshape-security/alpine-poc-${TAG}}"
 
+export NEXSHAPE_GRYPE_FAIL_ON="${NEXSHAPE_GRYPE_FAIL_ON:-high}"
+export NEXSHAPE_TRIVY_SEVERITY="${NEXSHAPE_TRIVY_SEVERITY:-HIGH,CRITICAL}"
+
 FAILURES=0
+POLICY_REPROVALS=0
+BUILD_OK=1
+
 record_failure() {
-    log "FALHA: $*"
+    log "FALHA operacional: $*"
     FAILURES=$((FAILURES + 1))
+}
+
+record_policy_reproval() {
+    log "REPROVAÇÃO de política (scanner): $*"
+    POLICY_REPROVALS=$((POLICY_REPROVALS + 1))
 }
 
 log() { printf '%s\n' "$*"; }
@@ -30,14 +41,23 @@ run_step() {
 
 log "== Build POC (linux/amd64) =="
 cd "$ROOT"
-if ! docker build \
+set +e
+docker build \
     --platform linux/amd64 \
     -f docker/production/Dockerfile.php-alpine \
     --target php-runtime \
     --build-arg NEXSHAPE_BUILD_VERSION="${TAG}" \
     -t "$PHP_IMAGE" \
-    .; then
-    record_failure "docker build php-runtime"
+    .
+build_rc=$?
+set -e
+if [ "$build_rc" -ne 0 ]; then
+    BUILD_OK=0
+    record_failure "docker build php-runtime (exit ${build_rc})"
+    log ""
+    log "Build falhou — validações que dependem de ${PHP_IMAGE} foram omitidas (tag antiga não é reutilizada)."
+    log "Relatórios parciais em: $REPORT_ROOT"
+    exit 1
 fi
 
 run_step "Architectura e PHP-FPM" \
@@ -59,61 +79,51 @@ cleanup_audit() {
     rm -rf "$audit_workdir"
 }
 trap cleanup_audit EXIT
-audit_rc=0
-if ! docker cp "${audit_cid}:/var/www/html/." "${audit_workdir}/"; then
-    record_failure "composer audit (docker cp vendor tree)"
-else
-    if ! docker run --rm \
+mkdir -p "$REPORT_ROOT"
+audit_log="${REPORT_ROOT}/composer-audit.txt"
+set +e
+docker cp "${audit_cid}:/var/www/html/." "${audit_workdir}/"
+cp_rc=$?
+if [ "$cp_rc" -eq 0 ]; then
+    docker run --rm \
         -v "${audit_workdir}:/app" \
         -w /app \
         composer:2 \
-        audit --no-ansi; then
-        audit_rc=$?
-    fi
-    if [ "$audit_rc" -ne 0 ]; then
-        record_failure "composer audit (exit ${audit_rc})"
-    fi
+        audit --no-ansi 2>&1 | tee "$audit_log"
+    audit_rc=$?
+else
+    audit_rc=$cp_rc
+    echo "docker cp failed (exit ${cp_rc})" | tee "$audit_log"
+fi
+set -e
+if [ "$audit_rc" -ne 0 ]; then
+    record_failure "composer audit (exit ${audit_rc}); ver ${audit_log}"
 fi
 trap - EXIT
 cleanup_audit
 
-mkdir -p "$REPORT_ROOT"
-
-SYFT_REF="${NEXSHAPE_SYFT_IMAGE:-anchore/syft@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a}"
-GRYPE_REF="${NEXSHAPE_GRYPE_IMAGE:-anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea}"
-TRIVY_REF="${NEXSHAPE_TRIVY_IMAGE:-aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36}"
-
-log "== Syft SBOM =="
-if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT_REF" \
-    "$PHP_IMAGE" -o json >"${REPORT_ROOT}/syft-php-alpine.json"; then
-    record_failure "Syft SBOM"
-fi
-
-log "== Grype =="
-grype_rc=0
-if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$GRYPE_REF" \
-    "$PHP_IMAGE" -o table >"${REPORT_ROOT}/grype-php-alpine.txt"; then
-    grype_rc=$?
-fi
-case "$grype_rc" in
-    0) ;;
-    1) log "Grype: achados acima do limiar padrão (exit 1) — ver ${REPORT_ROOT}/grype-php-alpine.txt" ;;
-    *)
-        record_failure "Grype scan (exit ${grype_rc}, erro de execução)"
+log "== Scanner integrado (Syft + Grype + Trivy) =="
+log "Política: Grype --fail-on ${NEXSHAPE_GRYPE_FAIL_ON}; Trivy severity ${NEXSHAPE_TRIVY_SEVERITY}"
+export NEXSHAPE_SCAN_REPORT_DIR="${REPORT_ROOT}/integrated-scan"
+export NEXSHAPE_SCAN_IMAGES="$PHP_IMAGE"
+export NEXSHAPE_IMAGE_TAG="${TAG}"
+export NEXSHAPE_PHP_IMAGE="$PHP_IMAGE"
+set +e
+bash docker/production/scan-production-images.sh 2>&1 | tee "${REPORT_ROOT}/integrated-scan-console.log"
+scan_rc=$?
+set -e
+case "$scan_rc" in
+    0)
+        log "Scanner integrado: sem falhas operacionais nem reprovação de política."
         ;;
-esac
-
-log "== Trivy =="
-trivy_rc=0
-if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_REF" \
-    image --severity HIGH,CRITICAL "$PHP_IMAGE" >"${REPORT_ROOT}/trivy-php-alpine.txt"; then
-    trivy_rc=$?
-fi
-case "$trivy_rc" in
-    0) ;;
-    1) log "Trivy: achados HIGH/CRITICAL (exit 1) — ver ${REPORT_ROOT}/trivy-php-alpine.txt" ;;
+    1)
+        record_failure "scanner integrado — erro operacional (exit 1); ver ${NEXSHAPE_SCAN_REPORT_DIR}/summary.txt"
+        ;;
+    2)
+        record_policy_reproval "scanner integrado — achados High/Critical (exit 2); evidências em ${NEXSHAPE_SCAN_REPORT_DIR}"
+        ;;
     *)
-        record_failure "Trivy scan (exit ${trivy_rc}, erro de execução)"
+        record_failure "scanner integrado — exit inesperado ${scan_rc}"
         ;;
 esac
 
@@ -122,12 +132,13 @@ docker image inspect "$PHP_IMAGE" --format 'SizeBytes={{.Size}}' | tee "${REPORT
 docker images "$PHP_IMAGE" --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | tee -a "${REPORT_ROOT}/image-size.txt"
 
 if docker image inspect "$DEBIAN_IMAGE" >/dev/null 2>&1; then
-    log "== Comparativo Grype Debian (referência) =="
-    deb_grype_rc=0
-    if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$GRYPE_REF" \
-        "$DEBIAN_IMAGE" -o table >"${REPORT_ROOT}/grype-php-debian-ref.txt"; then
-        deb_grype_rc=$?
-    fi
+    log "== Comparativo Grype Debian (referência, scanner legado) =="
+    GRYPE_REF="${NEXSHAPE_GRYPE_IMAGE:-anchore/grype@sha256:621d56d1d68106b787022c81546f7e0a36202a25d1239f0c20195fab8c16f7ea}"
+    set +e
+    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$GRYPE_REF" \
+        "$DEBIAN_IMAGE" -o table >"${REPORT_ROOT}/grype-php-debian-ref.txt"
+    deb_grype_rc=$?
+    set -e
     case "$deb_grype_rc" in
         0|1) ;;
         *)
@@ -136,13 +147,28 @@ if docker image inspect "$DEBIAN_IMAGE" >/dev/null 2>&1; then
     esac
 fi
 
+{
+    echo "alpine_poc_validation"
+    echo "php_image=$PHP_IMAGE"
+    echo "build_ok=$BUILD_OK"
+    echo "operational_failures=$FAILURES"
+    echo "policy_reprovals=$POLICY_REPROVALS"
+    echo "integrated_scan_exit=$scan_rc"
+    echo "report_root=$REPORT_ROOT"
+} >"${REPORT_ROOT}/validation-summary.txt"
+
 log "Relatórios em: $REPORT_ROOT"
 
 if [ "$FAILURES" -gt 0 ]; then
     log ""
-    log "Validação Alpine POC concluída com ${FAILURES} falha(s)."
+    log "Validação Alpine POC concluída com ${FAILURES} falha(s) operacional(is)."
     exit 1
 fi
 
-log "Validação Alpine POC concluída sem falhas."
-log "Próximo passo: matriz funcional em docs/security/PHP_ALPINE_VALIDATION.md (testes E2E pendentes)."
+if [ "$POLICY_REPROVALS" -gt 0 ]; then
+    log ""
+    log "Validação concluída sem falhas operacionais; ${POLICY_REPROVALS} reprovação(ões) de política registrada(s) (não contam como erro de script)."
+fi
+
+log "Validação Alpine POC concluída sem falhas operacionais."
+log "Próximo passo: homologação funcional — docs/security/STAGING_HOMOLOGATION_PLAN.md"

@@ -23,8 +23,12 @@ if ! php-fpm -t 2>&1; then
     exit 1
 fi
 
-for ext in bcmath curl dom exif fileinfo gd intl mbstring pcntl pdo pdo_mysql pdo_sqlite redis simplexml sodium xml xmlreader xmlwriter zip; do
-    if ! php -m | tr '[:upper:]' '[:lower:]' | grep -qx "$ext"; then
+REQUIRED_RUNTIME_EXT="bcmath curl dom exif fileinfo gd intl mbstring pcntl pdo pdo_mysql redis simplexml sodium xml xmlreader xmlwriter zip"
+if [ "${NEXSHAPE_ALPINE_SQLITE:-1}" != "0" ]; then
+    REQUIRED_RUNTIME_EXT="$REQUIRED_RUNTIME_EXT pdo_sqlite"
+fi
+for ext in $REQUIRED_RUNTIME_EXT; do
+    if ! php -m | tr '[:upper:]' '[:lower:]' | sed 's/^zend opcache$/opcache/' | grep -qx "$ext"; then
         echo "FATAL: missing PHP extension: $ext" >&2
         exit 1
     fi

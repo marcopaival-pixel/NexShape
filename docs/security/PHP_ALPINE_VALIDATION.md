@@ -31,10 +31,10 @@ Legenda: ✅ executado · ⏳ pendente · 🚫 fora do escopo desta POC
 
 | ID | Critério | Como validar | Status |
 |----|----------|--------------|--------|
-| B1 | Syft SBOM | `validate-alpine-poc.sh` | ⏳ VPS (script corrigido; dev: usar manual) |
-| B2 | Grype (sem exclusões genéricas) | idem / comando em PHP_ALPINE_POC.md | ✅ Dev **2026-12-29** — **0 Critical, 2 High** (`sqlite-libs`) |
-| B3 | Trivy HIGH/CRITICAL | idem | ✅ Dev **2026-12-29** — **0** em `alpine 3.25.1`, `gosu`, `composer-vendor` |
-| B4 | Comparar contagens vs `112eb82` | Relatórios em `/root/nexshape-security/alpine-poc-*` | ⏳ VPS |
+| B1 | Syft SBOM | `validate-alpine-poc.sh` → `integrated-scan/` | ✅ VPS **2026-12-29** (scanner integrado) |
+| B2 | Grype (sem exclusões genéricas) | idem | ✅ VPS — **0 Critical, 2 High** (`sqlite-libs`); dev confirma ordem |
+| B3 | Trivy HIGH/CRITICAL | idem | ✅ VPS — **0** High/Critical |
+| B4 | Comparar contagens vs `112eb82` | Relatórios em `/root/nexshape-security/alpine-poc-*` | ⏳ export side-by-side Debian ref |
 | B5 | `composer audit` | `validate-alpine-poc.sh` (`docker cp` + `composer:2`) | ✅ Dev **2026-12-29** — *No security vulnerability advisories found* |
 | B6 | Scanner integrado produção | `scan-production-images.sh` inalterado | 🚫 POC não substitui as 4 imagens prod |
 
@@ -137,7 +137,8 @@ Inalterado — ver histórico neste ficheiro e `PRODUCTION_RELEASE_DECISION.md`.
 | 4 | `docker-entrypoint.sh` + Alpine/BusyBox/musl | ✅ `#!/bin/sh`, POSIX (`set -eu`, `gosu`, `case`, sem bashismos); smoke `artisan about` OK |
 | 5 | UID/GID volumes | ✅ documentado em [PHP_DEBIAN_VS_ALPINE.md](./PHP_DEBIAN_VS_ALPINE.md) §1.1 |
 | 6 | CVE `sqlite-libs` | ✅ §B.1 — manter `pdo_sqlite` |
-| 7 | `validate-alpine-poc.sh` contabiliza falhas | ✅ contador `FAILURES`; Grype/Trivy exit `1` = achados (não erro); `composer audit` via `docker cp` |
+| 7 | `validate-alpine-poc.sh` contabiliza falhas | ✅ falhas operacionais vs `policy_reprovals`; scanner integrado; build aborta se falhar |
+| 7b | Variante `NEXSHAPE_ALPINE_SQLITE=0` | ✅ build-arg documentado em SECURITY_FINAL_BLOCKERS §2 |
 | 8 | Evidências neste ficheiro | ✅ rebuild + scanners + smoke |
 
 **Não modificado (pedido):** Dockerfile Debian, Compose prod., MySQL/Nginx/Redis, scanner integrado, credenciais, deploy, migrations, prune.

@@ -2,6 +2,9 @@
 # Extensões PHP NexShape — estágio Alpine (vendor CLI + runtime FPM). Alinhado ao composer.lock / Laravel 12.
 set -eu
 
+# 1 = incluir SQLite (PHPUnit/CI). 0 = runtime produção experimental sem libsqlite (ver docs/security).
+NEXSHAPE_ALPINE_SQLITE="${NEXSHAPE_ALPINE_SQLITE:-1}"
+
 BUILD_PKGS="
     freetype-dev
     libjpeg-turbo-dev
@@ -11,7 +14,6 @@ BUILD_PKGS="
     oniguruma-dev
     icu-dev
     curl-dev
-    sqlite-dev
 "
 
 RUNTIME_PKGS="
@@ -23,11 +25,20 @@ RUNTIME_PKGS="
     oniguruma
     icu-libs
     libcurl
-    sqlite-libs
 "
 
-# Mesmo conjunto verificado no Debian + PDO SQLite (Laravel / testes).
-REQUIRED_EXTENSIONS="bcmath curl dom exif fileinfo gd intl mbstring opcache pcntl pdo pdo_mysql pdo_sqlite redis simplexml sodium xml xmlreader xmlwriter zip"
+if [ "$NEXSHAPE_ALPINE_SQLITE" != "0" ]; then
+    BUILD_PKGS="$BUILD_PKGS
+    sqlite-dev"
+    RUNTIME_PKGS="$RUNTIME_PKGS
+    sqlite-libs"
+fi
+
+# Mesmo conjunto verificado no Debian; pdo_sqlite opcional quando NEXSHAPE_ALPINE_SQLITE=0.
+REQUIRED_EXTENSIONS="bcmath curl dom exif fileinfo gd intl mbstring opcache pcntl pdo pdo_mysql redis simplexml sodium xml xmlreader xmlwriter zip"
+if [ "$NEXSHAPE_ALPINE_SQLITE" != "0" ]; then
+    REQUIRED_EXTENSIONS="$REQUIRED_EXTENSIONS pdo_sqlite"
+fi
 
 apk_purge_if_installed() {
     for pkg in "$@"; do
@@ -118,20 +129,12 @@ apk add --no-cache \
     $BUILD_PKGS
 
 docker-php-ext-configure gd --with-freetype --with-jpeg
-docker-php-ext-install -j"$(nproc)" \
-    bcmath \
-    curl \
-    exif \
-    fileinfo \
-    gd \
-    intl \
-    mbstring \
-    opcache \
-    pcntl \
-    pdo_mysql \
-    pdo_sqlite \
-    xml \
-    zip
+EXT_INSTALL="bcmath curl exif fileinfo gd intl mbstring opcache pcntl pdo_mysql xml zip"
+if [ "$NEXSHAPE_ALPINE_SQLITE" != "0" ]; then
+    EXT_INSTALL="$EXT_INSTALL pdo_sqlite"
+fi
+# shellcheck disable=SC2086
+docker-php-ext-install -j"$(nproc)" $EXT_INSTALL
 
 pecl install redis
 docker-php-ext-enable redis
@@ -146,6 +149,17 @@ if [ "${NEXSHAPE_PURGE_PHP_BUILD_DEPS:-0}" = "1" ]; then
     verify_libcurl_runtime
     verify_php_ldd
     verify_forbidden_build_absent
+
+    if [ "$NEXSHAPE_ALPINE_SQLITE" = "0" ]; then
+        if apk info -e sqlite-libs >/dev/null 2>&1; then
+            echo "FATAL: sqlite-libs must not be installed when NEXSHAPE_ALPINE_SQLITE=0" >&2
+            exit 1
+        fi
+        if php -m | tr '[:upper:]' '[:lower:]' | grep -qx pdo_sqlite; then
+            echo "FATAL: pdo_sqlite must not be loaded when NEXSHAPE_ALPINE_SQLITE=0" >&2
+            exit 1
+        fi
+    fi
 fi
 
 rm -rf /var/cache/apk/* /tmp/pear /tmp/package.xml

@@ -2,8 +2,9 @@
 
 **Referência produção (Debian):** commit `112eb82914893b7efb8b3957878a3c288cd8a35c`  
 **POC Alpine (experimental):** branch `security/poc-php-alpine-production` — ver [PHP_ALPINE_POC.md](./PHP_ALPINE_POC.md)  
-**Data da decisão:** 2026-12-29 (atualizado POC Alpine)  
-**Política:** Coolify **Strict** (Grype/Trivy — High e Critical bloqueiam deploy).
+**Data da decisão:** 2026-12-29 (atualizado POC Alpine + evidências VPS finais)  
+**Política:** Coolify **Strict** (Grype/Trivy — High e Critical bloqueiam deploy).  
+**Evidências detalhadas:** [SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) · Homologação: [STAGING_HOMOLOGATION_PLAN.md](./STAGING_HOMOLOGATION_PLAN.md)
 
 ---
 
@@ -19,7 +20,8 @@
 |------------|-------------|------------------------|
 | Nginx `nexshape-production-web` | Sem H/C reportados | **Compatível** com GO técnico |
 | Redis `nexshape-production-redis` | 2 Low (Grype) | **Compatível** |
-| MySQL `nexshape-production-mysql` | Trivy 0 H/C; Grype 7 H (revisar FIPS) | **Condicional** — ver §2 |
+| MySQL `nexshape-production-mysql` | Trivy **0** H/C; Grype **7** H (majoria FIPS/mismatch) | **Condicional** — ver §2 e matriz em SECURITY_FINAL_BLOCKERS §3 |
+| PHP Alpine `alpine-poc` (POC) | Grype **2** H (`sqlite-libs`); Trivy **0** H/C; build VPS OK | **Não produção** — homologação pendente |
 
 O Compose de produção **não** permite deploy parcial pelo Coolify; portanto **NO-GO global** até PHP passar ou existir **decisão formal de risco aceito** (fora do escopo deste documento técnico — requer aprovação de negócio e registro de exceção **por CVE**, não lista genérica).
 
@@ -60,7 +62,8 @@ Se após análise **todos** os 7 forem FIPS-only / mismatch NEVR: MySQL deixa de
 |------|----------------------|
 | Novo Dockerfile experimental | **Nenhum** — produção continua Debian `docker/production/Dockerfile` |
 | Scanner / Compose prod | **Inalterados** |
-| Evidência de mitigação PHP | **Incompleta** até scans VPS + testes C1–C15 |
+| Scans VPS Alpine | **Registrados** — 2 High sqlite; scanner integrado `vulnerability_policy_failures=2` (PHP POC + MySQL) |
+| Evidência de mitigação PHP | **Incompleta** até testes C1–C15 + 0 High ou exceção formal |
 
 **Veredito POC:** continua **NO-GO** para produção; Alpine é caminho de investigação, não liberação.
 

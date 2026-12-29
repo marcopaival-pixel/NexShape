@@ -12,6 +12,8 @@ ARG PHP_FPM_DIGEST=sha256:1061d28805c2fb1c748a8dba4a7395c61efc1d3d9a59c95511ddec
 
 ARG GOSU_VERSION=1.17
 ARG GO_IMAGE=golang:1.26-bookworm
+# 1 = SQLite em runtime (PDO + sqlite-libs). 0 = variante experimental produção (CI/testes mantêm 1).
+ARG NEXSHAPE_ALPINE_SQLITE=1
 
 FROM ${GO_IMAGE} AS gosu-builder
 ARG GOSU_VERSION
@@ -78,6 +80,8 @@ RUN --mount=type=cache,target=/tmp/composer-cache,sharing=locked \
 
 FROM php:${PHP_VERSION}-fpm-alpine@${PHP_FPM_DIGEST} AS php-runtime
 ARG NEXSHAPE_BUILD_VERSION
+ARG NEXSHAPE_ALPINE_SQLITE=1
+ENV NEXSHAPE_ALPINE_SQLITE="${NEXSHAPE_ALPINE_SQLITE}"
 
 LABEL org.opencontainers.image.title="NexShape PHP (Alpine POC)" \
       org.opencontainers.image.description="Laravel NexShape — PHP-FPM Alpine experimental" \
@@ -93,7 +97,7 @@ COPY docker/production/install-php-extensions-alpine.sh /tmp/install-php-extensi
 RUN chmod +x /tmp/install-php-extensions-alpine.sh \
     && apk upgrade --no-cache \
     && apk add --no-cache ca-certificates mariadb-client \
-    && NEXSHAPE_PURGE_PHP_BUILD_DEPS=1 /tmp/install-php-extensions-alpine.sh \
+    && NEXSHAPE_ALPINE_SQLITE="${NEXSHAPE_ALPINE_SQLITE}" NEXSHAPE_PURGE_PHP_BUILD_DEPS=1 /tmp/install-php-extensions-alpine.sh \
     && rm /tmp/install-php-extensions-alpine.sh \
     && if apk info -e curl >/dev/null 2>&1; then apk del --no-cache curl; fi \
     && rm -f /usr/bin/curl \

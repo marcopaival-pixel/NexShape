@@ -602,7 +602,11 @@ scan_main() {
     WEB_IMAGE="${NEXSHAPE_WEB_IMAGE:-nexshape-production-web:${TAG}}"
     MYSQL_IMAGE="${NEXSHAPE_MYSQL_IMAGE:-nexshape-production-mysql:${TAG}}"
     REDIS_IMAGE="${NEXSHAPE_REDIS_IMAGE:-nexshape-production-redis:${TAG}}"
-    IMAGES=("$PHP_IMAGE" "$WEB_IMAGE" "$MYSQL_IMAGE" "$REDIS_IMAGE")
+    if [ -n "${NEXSHAPE_SCAN_IMAGES:-}" ]; then
+        IFS=',' read -r -a IMAGES <<< "$NEXSHAPE_SCAN_IMAGES"
+    else
+        IMAGES=("$PHP_IMAGE" "$WEB_IMAGE" "$MYSQL_IMAGE" "$REDIS_IMAGE")
+    fi
 
     mkdir -p "$REPORT_ROOT"
     OP_FAIL=()
@@ -644,7 +648,7 @@ scan_main() {
         log "FAILED: policy reproval (Grype --fail-on $GRYPE_FAIL_ON and/or Trivy $TRIVY_SEVERITY)"
         exit 2
     fi
-    log "OK: four images scanned; no operational failures; policy thresholds met"
+    log "OK: ${#IMAGES[@]} image(s) scanned; no operational failures; policy thresholds met"
     exit 0
 }
 
