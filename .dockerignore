@@ -1,0 +1,50 @@
+# Contexto de build: raiz do monorepo (docker/compose.production.yaml → context: ..)
+# Evita enviar artefactos locais (vendor, .env) e reduz divergência local vs CI/Coolify.
+
+.git
+.github
+**/.git
+
+# Mobile / tooling (fora do backend Laravel)
+/android
+/ios
+/builds
+/docs
+/scripts
+/ai-agents
+/ai-orchestrator
+
+# Dependências geradas
+/backend/vendor
+/backend/node_modules
+**/node_modules
+
+# Laravel — sensível ou gerado localmente
+/backend/.env
+/backend/.env.*
+/backend/auth.json
+/auth.json
+/backend/public/hot
+/backend/public/build
+/backend/public/storage
+
+# Storage runtime (não versionado; diretórios recriados no Dockerfile)
+/backend/storage/framework/cache
+/backend/storage/framework/sessions
+/backend/storage/framework/views
+/backend/storage/logs
+/backend/storage/phpstan
+/backend/storage/pail
+/backend/storage/*.key
+/backend/bootstrap/cache/*.php
+
+# Testes / caches
+**/.phpunit.cache
+**/.phpunit.result.cache
+/backend/tests
+
+# IDE
+**/.idea
+**/.fleet
+**/.nova
+**/.vscode

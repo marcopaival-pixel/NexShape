@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
 # Extensões PHP alinhadas ao composer.lock / Laravel 11 (build vendor + runtime FPM).
+# $PHPIZE_DEPS: necessário para pecl redis após docker-php-ext-install limpar build deps.
 apt-get update
 apt-get install -y --no-install-recommends \
+    ${PHPIZE_DEPS:-} \
     libcurl4-openssl-dev \
     libpng-dev \
     libjpeg62-turbo-dev \

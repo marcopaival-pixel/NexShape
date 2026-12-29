@@ -52,7 +52,17 @@ Raiz `package.json` apenas encaminha `npm run build` → `backend/`.
 
 Mercado Pago, OpenAI, SMTP, Google OAuth/Vision, Portal Central SSO, Finance Hub, Sanctum/mobile, Asaas, omnichannel — todas mapeadas em `docker/env.production.example` / `backend/.env.example`.
 
-## 7. Correção build Docker (2026-12-28, exit 127 no target `web`)
+## 7. Correção build Docker — Composer exit 1 (2026-12-29, `package:discover`)
+
+| Item | Detalhe |
+|------|---------|
+| Sintoma | `target web` / estágio `vendor`: `composer install --optimize-autoloader` → **exit 1** após commit `a2ff9d2` |
+| Log (CI `52417523782`, Coolify) | `Script @php artisan package:discover` → `Please provide a valid cache path.` (`Illuminate\View\Compilers\Compiler.php:67`) |
+| Causa raiz | `post-autoload-dump` executa `package:discover`, que boota o Laravel/Blade. Em clone CI/Coolify **não existem** `storage/framework/views` (e afins) — ignorados no Git. Build local “passava” porque o contexto Docker incluía pastas `storage/` da máquina de desenvolvimento. |
+| Correção | `RUN mkdir -p` dos diretórios Laravel **antes** do segundo `composer install` no estágio `vendor`; `.dockerignore` na raiz para alinhar contexto ao Git/CI (sem `.env`, `vendor`, `node_modules`, caches de `storage`) |
+| Evidência | `docker build --no-cache` `php-runtime` + `nginx-runtime` OK; `docker compose build web php` OK; workflow Docker Production deve passar após push |
+
+## 8. Correção build Docker (2026-12-28, exit 127 no target `web`)
 
 | Item | Detalhe |
 |------|---------|
@@ -61,7 +71,7 @@ Mercado Pago, OpenAI, SMTP, Google OAuth/Vision, Portal Central SSO, Finance Hub
 | PHP runtime | `ARG PHP_VERSION=8.3` alinhado à VPS; FPM e vendor na mesma família Bookworm |
 | Compose | `build` apenas em `php` e `web`; workers usam `NEXSHAPE_PHP_IMAGE` (evita builds paralelos duplicados) |
 
-## 8. Correção Coolify (2026-12-28, revisão variáveis)
+## 9. Correção Coolify (2026-12-28, revisão variáveis)
 
 | Alteração | Detalhe |
 |-----------|---------|
@@ -72,20 +82,20 @@ Mercado Pago, OpenAI, SMTP, Google OAuth/Vision, Portal Central SSO, Finance Hub
 | Duplicado | Removido `docker/.env.production.example`; canónico `docker/env.production.example` |
 | Docs | `docs/COOLIFY_VARIAVEIS_CHECKLIST.md`, rollback e base directory `docker` |
 
-## 9. Estado da validação
+## 10. Estado da validação
 
 | Verificação | Resultado |
 |-------------|-----------|
 | Análise estática compose/Dockerfile | Feito (revisão manual) |
 | `docker compose config` | **OK** (2026-12-28, após correção YAML `APP_KEY` quotada) |
 | Caminhos `context: ..` / `dockerfile` | **OK** com base Coolify `docker` |
-| `docker build` (`php-runtime` + `nginx-runtime`, `--progress=plain`, PHP 8.3) | **OK** (2026-12-28, após correção estágio `vendor` Bookworm) |
-| `docker compose build` | **Não testado** — requer `--env-file` com secrets obrigatórios (`APP_KEY`, etc.) |
+| `docker build` (`php-runtime` + `nginx-runtime`, `--no-cache`, PHP 8.3) | **OK** (2026-12-29, após `mkdir` storage + `.dockerignore`) |
+| `docker compose build` (`web` + `php`, `--no-cache`) | **OK** (2026-12-29, env obrigatórias dummy no shell) |
 | Comunicação entre containers / persistência / permissões em runtime | **Não testado** — sem stack levantada |
 | Inicialização Laravel / filas / scheduler | **Não testado** — sem stack levantada |
 | `composer validate` | **OK** |
 | `npm ci` + `npm run build` | **OK** (Vite 6, `public/build/`) |
-| `php artisan test` | **OK** — 113 testes passaram |
+| `php artisan test` | **OK** — 114 testes passaram (2026-12-29) |
 | `php artisan schedule:work` | **OK** — comando registado (Laravel 11) |
 | Deploy Coolify | **Não executado** (por requisito) |
 

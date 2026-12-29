@@ -179,6 +179,8 @@ Multi-stage: **frontend** (Node 20 Bookworm) → **vendor** (PHP CLI Bookworm + 
 
 Extensões PHP (vendor + FPM): `bcmath`, `curl`, `exif`, `fileinfo`, `gd`, `intl`, `mbstring`, `opcache`, `pcntl`, `pdo_mysql`, `xml`, `zip`, **redis** (PECL) — alinhadas ao `composer.lock` / Laravel 11.
 
+Antes do `composer install` final (com scripts), o estágio `vendor` cria `storage/framework/{views,cache,sessions}`, `storage/logs` e `bootstrap/cache`. Sem isso, `package:discover` falha no CI/Coolify com *Please provide a valid cache path.* O `.dockerignore` na raiz evita que artefactos locais (`vendor`, `.env`, caches de `storage`) mascarem o problema no build da workstation.
+
 No Compose, só **`php`** e **`web`** declaram `build`; workers reutilizam a tag `NEXSHAPE_PHP_IMAGE` para evitar builds paralelos duplicados no Coolify.
 
 ---

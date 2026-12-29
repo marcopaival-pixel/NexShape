@@ -43,6 +43,14 @@ RUN --mount=type=cache,target=/tmp/composer-cache,sharing=locked \
     --prefer-dist
 COPY backend ./
 COPY --from=frontend /build/public/build ./public/build
+# package:discover (post-autoload-dump) boota o Blade; exige paths de storage (ausentes no git/CI).
+RUN mkdir -p \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/framework/testing \
+    storage/logs \
+    bootstrap/cache
 RUN --mount=type=cache,target=/tmp/composer-cache,sharing=locked \
     COMPOSER_CACHE_DIR=/tmp/composer-cache composer install \
     --no-dev \
