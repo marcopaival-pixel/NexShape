@@ -18,6 +18,21 @@
 
 **Implicação:** extensões `.so` **não são intercambiáveis** entre imagens; cada base recompila no build.
 
+### 1.1. UID/GID `www-data` e volumes (sem `chmod 777`)
+
+| Imagem (oficial) | Utilizador app | UID:GID | Notas |
+|------------------|----------------|---------|--------|
+| `php:8.3-fpm-bookworm` / trixie (Debian prod.) | `www-data` | **33:33** | `COPY --chown=www-data:www-data` no Dockerfile |
+| `php:8.3-fpm-alpine` (POC) | `www-data` | **82:82** | Mesmo nome, **IDs diferentes** — não assumir paridade com Debian |
+| `nginx:stable-alpine` (web prod.) | workers `nginx` | **101:101** | Master pode correr como root; ficheiros estáticos precisam de leitura para `nginx` ou `o+r` |
+
+**Volumes partilhados (`storage/`, `bootstrap/cache/`):**
+
+1. O `docker-entrypoint.sh` corre como **root** no arranque, executa `chown -R www-data:www-data storage bootstrap/cache` e só depois `gosu www-data` — adequado a **BusyBox/Alpine e Debian** sem `chmod 777`.
+2. Ao alternar **Debian → Alpine** na mesma volume bind-mount, o entrypoint re-atribui dono a `www-data` (82 no Alpine). Não misturar stacks com UIDs hard-coded no compose sem este entrypoint.
+3. **Nginx** não escreve em `storage/`; precisa ler `public/` e assets publicados. O vendor na imagem PHP usa `www-data`; garantir permissões de leitura para o UID/GID do worker Nginx (tipicamente `755` em diretórios e `644` em ficheiros após deploy, ou grupo comum) — não alterado nesta POC.
+4. Evitar `user: "33:33"` na imagem Alpine (quebraria `www-data` local 82:82). Preferir entrypoint + dono semântico `www-data`.
+
 ---
 
 ## 2. Extensões PHP

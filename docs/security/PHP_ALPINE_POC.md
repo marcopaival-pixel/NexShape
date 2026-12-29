@@ -49,7 +49,7 @@ bash docker/production/resolve-php-alpine-digests.sh
 
 **musl vs glibc:** extensões compiladas no estágio Alpine linkam `libc.musl`; validação em `validate-build-arch-alpine.sh` rejeita binário PHP glibc.
 
-**cURL CLI (Alpine):** o pacote `libcurl` inclui `/usr/bin/curl`. Após instalar runtime, o Dockerfile remove o binário (`rm -f /usr/bin/curl`) mantendo **ext-curl** + `.so` — alinhado à política Debian (sem CLI, com libcurl).
+**cURL CLI (Alpine):** o pacote `curl` APK pode instalar `/usr/bin/curl`. O runtime remove o pacote só se `apk info -e curl`, depois `rm -f /usr/bin/curl`, mantendo **libcurl** + **ext-curl** — sem `|| true` na cadeia `RUN` (falhas de `apk upgrade`/purge não são mascaradas).
 
 ---
 
@@ -137,7 +137,7 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
 | Grype dev (smoke) | Docker local | **Executado** — 0 Critical, 2 High (`sqlite-libs`) — Grype 0.121.0 |
 | Trivy dev (smoke) | Docker local | **Executado** — 0 High/Critical — Trivy 0.77.0 (alpine + gosu + composer-vendor) |
 | Grype/Trivy Debian `112eb82` | VPS | **Já documentado** na auditoria 2026-12-29 (baseline) |
-| `composer audit` | `validate-alpine-poc.sh` | **Pendente** na VPS |
+| `composer audit` | `validate-alpine-poc.sh` (`docker cp` + `composer:2`) | **Executado** dev 2026-12-29 — 0 advisories |
 | Laravel `phpunit` / Pest | Ambiente com `.env` test | **Pendente** |
 | Auth, multiempresa, APIs, MP/Asaas, Finance Hub, SSO, IA, PDF, imagens, filas, HTTPS, Redis, backup/restore, i18n/fontes | Staging dedicado (não produção) | **Pendente** |
 | `mysqldump` TLS/auth vs MySQL 8.4 | Container POC + MySQL de teste | **Pendente** |
