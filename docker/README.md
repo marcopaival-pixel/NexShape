@@ -44,7 +44,8 @@ Documentação operacional: [docs/DOCKER_PRODUCAO_COOLIFY.md](../docs/DOCKER_PRO
 |-----------|-----------|
 | [compose.staging.yaml](./compose.staging.yaml) | Stack espelhada para C1–C15; rede/volumes/credenciais **exclusivos** |
 | [env.staging.example](./env.staging.example) | Modelo — copiar para `docker/.env.staging` |
-| [staging/staging-ops.sh](./staging/staging-ops.sh) | `init`, `validate`, `rollback` |
+| [staging/staging-ops.sh](./staging/staging-ops.sh) | `init`, `validate`, `validate-config`, `generate-env`, `rollback` |
+| [staging/test-staging-ops.sh](./staging/test-staging-ops.sh) | Testes dos guards de isolamento |
 | [../docs/security/STAGING_HOMOLOGATION_PLAN.md](../docs/security/STAGING_HOMOLOGATION_PLAN.md) | Plano executável |
 
 Não substitui nem altera `compose.production.yaml`.

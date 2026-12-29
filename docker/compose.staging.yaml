@@ -10,10 +10,22 @@
 
 name: nexshape-staging-1
 
-x-staging-env: &staging-env
-  # Caminho relativo ao diretório deste ficheiro (`docker/`)
+# Variáveis carregadas só em PHP/workers — Nginx não recebe credenciais Laravel.
+# O ficheiro canónico é docker/.env.staging (validado por staging-ops.sh).
+x-staging-php-env: &staging-php-env
   env_file:
-    - .env.staging
+    - path: .env.staging
+      required: true
+
+x-staging-reverb-client: &staging-reverb-client
+  REVERB_HOST: ${REVERB_CLIENT_HOST:-127.0.0.1}
+  REVERB_PORT: ${REVERB_CLIENT_PORT:-18082}
+  REVERB_SCHEME: ${REVERB_CLIENT_SCHEME:-http}
+
+x-staging-reverb-backend: &staging-reverb-backend
+  REVERB_HOST: reverb
+  REVERB_PORT: "8080"
+  REVERB_SCHEME: http
 
 x-staging-logging: &staging-logging
   driver: json-file
@@ -27,7 +39,6 @@ services:
     image: ${NEXSHAPE_WEB_IMAGE:?Defina NEXSHAPE_WEB_IMAGE (tag build VPS/CI)}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
     restart: unless-stopped
-    <<: *staging-env
     depends_on:
       php:
         condition: service_healthy
@@ -51,9 +62,10 @@ services:
     image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE (ex. nexshape-production-php:alpine-poc)}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
     restart: unless-stopped
-    <<: *staging-env
+    <<: *staging-php-env
     environment:
-      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+      <<: *staging-reverb-backend
+      RUN_MIGRATIONS: "false"
       OPTIMIZE_ON_START: ${OPTIMIZE_ON_START:-true}
     volumes:
       - nexshape-staging-storage:/var/www/html/storage
@@ -80,8 +92,9 @@ services:
     image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
     restart: unless-stopped
-    <<: *staging-env
+    <<: *staging-php-env
     environment:
+      <<: *staging-reverb-backend
       RUN_MIGRATIONS: "false"
       OPTIMIZE_ON_START: "false"
     command:
@@ -114,8 +127,9 @@ services:
     image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
     restart: unless-stopped
-    <<: *staging-env
+    <<: *staging-php-env
     environment:
+      <<: *staging-reverb-backend
       RUN_MIGRATIONS: "false"
       OPTIMIZE_ON_START: "false"
     command:
@@ -147,8 +161,9 @@ services:
     image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
     restart: unless-stopped
-    <<: *staging-env
+    <<: *staging-php-env
     environment:
+      <<: *staging-reverb-client
       RUN_MIGRATIONS: "false"
       OPTIMIZE_ON_START: "false"
     command:
