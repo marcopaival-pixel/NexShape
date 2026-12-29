@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+#
+# NexShape — MySQL 8.4 LTS (produção) endurecida para política Strict (Coolify).
+# Base oficial Oracle Linux + MySQL Community Server; não altera dados em /var/lib/mysql.
+#
+# Mitigações:
+# - gosu recompilado com Go atualizado (stdlib CVEs no binário upstream)
+# - microdnf update (RPMs Oracle Linux 9)
+# - Remoção do mysql-shell (CLI/admin; não usado pelo Laravel em runtime)
+
+ARG MYSQL_IMAGE=mysql
+ARG MYSQL_TAG=8.4
+# Digest homologado em 2026-12-28 (mysql 8.4.13, OL 9.9). Atualize apenas após re-scan.
+ARG MYSQL_DIGEST=sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+
+ARG GOSU_VERSION=1.17
+# >= 1.26.12 corrige GO-2026-7051/7052/7037 e demais stdlib reportadas pelo scanner.
+ARG GO_IMAGE=golang:1.26-bookworm
+
+FROM ${GO_IMAGE} AS gosu-builder
+ARG GOSU_VERSION
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates git \
+    && git clone --depth 1 --branch "${GOSU_VERSION}" https://github.com/tianon/gosu.git /src/gosu \
+    && cd /src/gosu \
+    && go get github.com/moby/sys/user@v0.4.1 \
+    && go mod tidy \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gosu .
+
+FROM ${MYSQL_IMAGE}:${MYSQL_TAG}@${MYSQL_DIGEST}
+
+LABEL org.opencontainers.image.title="NexShape MySQL" \
+      org.opencontainers.image.description="MySQL 8.4 LTS — base oficial, gosu atualizado, shell removido" \
+      org.opencontainers.image.source="https://github.com/docker-library/mysql" \
+      org.opencontainers.image.vendor="NexShape / PaivaTech" \
+      nexshape.hardening="gosu-rebuild,microdnf-update,mysql-shell-removed"
+
+USER root
+
+# Atualizações de segurança disponíveis nos repositórios Oracle Linux 9 (sem mudar major do MySQL).
+RUN microdnf update -y \
+    && microdnf clean all
+
+# Substitui gosu embutido (Go 1.24.6) por build com toolchain atual.
+COPY --from=gosu-builder /out/gosu /usr/local/bin/gosu
+RUN chmod 0755 /usr/local/bin/gosu
+
+# MySQL Shell (+ Python embarcado + mysql-secret-store-login-path) não é necessário para o app.
+RUN microdnf remove -y mysql-shell \
+    && microdnf clean all
+
+# Preserva entrypoint oficial (root → gosu mysql) e healthcheck do compose (mysqladmin ping).

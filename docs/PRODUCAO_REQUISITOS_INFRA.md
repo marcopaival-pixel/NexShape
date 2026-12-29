@@ -37,9 +37,10 @@ Workflow `.github/workflows/docker-production.yml` publica em GHCR por commit `m
 
 ```env
 NEXSHAPE_IMAGE_TAG=<sha>
-NEXSHAPE_PHP_IMAGE=ghcr.io/<org>/NexShape/nexshape-php:<sha>
-NEXSHAPE_WEB_IMAGE=ghcr.io/<org>/NexShape/nexshape-web:<sha>
+NEXSHAPE_PHP_IMAGE=ghcr.io/<org>/<repo>/nexshape-php:<sha>
+NEXSHAPE_WEB_IMAGE=ghcr.io/<org>/<repo>/nexshape-web:<sha>
+NEXSHAPE_MYSQL_IMAGE=ghcr.io/<org>/<repo>/nexshape-mysql:<sha>
 NEXSHAPE_PULL_POLICY=always
 ```
 
-Desativar rebuild local se imagens forem puxadas do registry.
+Desativar rebuild local se imagens forem puxadas do registry. O workflow `.github/workflows/docker-production.yml` publica **PHP, Web e MySQL** no GHCR por push em `main` (não substitui deploy Coolify sem webhook/manual).

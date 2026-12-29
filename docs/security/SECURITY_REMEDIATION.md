@@ -1,0 +1,51 @@
+# Plano de remediação — bloqueio Coolify (MySQL)
+
+## Objetivo
+
+Desbloquear deploy **sem** relaxar política **Strict**, **sem** perda de dados e **sem** trocar MySQL 8.4 LTS.
+
+## Implementado (repositório)
+
+| Artefato | Mudança |
+|----------|---------|
+| `docker/mysql/Dockerfile.production` | Imagem MySQL endurecida |
+| `docker/compose.production.yaml` | `mysql` com `build` + `NEXSHAPE_MYSQL_IMAGE` |
+| `docker/mysql/scripts/export_vuln_matrix.py` | Regenera matriz a partir do JSON Coolify |
+
+## Procedimento obrigatório antes de produção
+
+**Runbook completo (comandos VPS, checksum, restore isolado, webhook, gate Composer/Redis):**  
+[PRODUCAO_BACKUP_E_LIBERACAO.md](./PRODUCAO_BACKUP_E_LIBERACAO.md)
+
+Resumo:
+
+1. Backup lógico com `--single-transaction`, `--routines`, `--triggers`, `--events`, compactado **fora do container**, checksum SHA-256 e registo de evidência.
+2. Validar integridade (`gzip -t`, tamanho, opcional restore em container de teste).
+3. **Nunca** executar: `docker compose down -v`, `volume prune`, `migrate:fresh`, downgrade MySQL.
+
+> Backup **não** é considerado concluído sem ficheiro no host + checksum validado + checklist preenchido na VPS.
+
+## Deploy no Coolify (próximo passo)
+
+1. Push da branch com as alterações (após aprovação).
+2. Definir `NEXSHAPE_IMAGE_TAG` (ex.: SHA curto do commit).
+3. Rebuild do recurso Compose — Coolify deve buildar **`mysql`** além de `php` e `web`.
+4. Aguardar scanner **Strict** — confirmar **0 críticas/altas** em `mysql`.
+5. Smoke test: healthchecks verdes, login, fila, scheduler.
+
+## Rollback
+
+Ver `docs/deploy/ROLLBACK.md`.
+
+- Reverter commit ou fixar imagem anterior em `NEXSHAPE_MYSQL_IMAGE`.
+- **Não** apagar volume `nexshape-mysql`.
+- Se necessário, restaurar dump SQL.
+
+## Exceções
+
+Nenhuma exceção solicitada. Windows-only CVEs tratadas por remoção da superfície (gosu rebuild + sem mysql-shell).
+
+## Evidências anexas
+
+- JSON Coolify: `docs/nex-shapemain-eteqmce5vtxizh13kg21blwc-vulnerabilities-2026-12-29.json`
+- Auditoria: `DOCKER_SECURITY_AUDIT.md`

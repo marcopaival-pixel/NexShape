@@ -1,5 +1,5 @@
 # Build opcional da stack de produção (artefatos imutáveis por commit).
-# Uso: publicar imagens no GHCR e definir NEXSHAPE_PHP_IMAGE / NEXSHAPE_WEB_IMAGE no Coolify.
+# Uso: publicar imagens no GHCR e definir NEXSHAPE_PHP_IMAGE / NEXSHAPE_WEB_IMAGE / NEXSHAPE_MYSQL_IMAGE no Coolify.
 name: Docker Production Build
 
 on:
@@ -15,6 +15,8 @@ env:
   REGISTRY: ghcr.io
   IMAGE_PHP: ghcr.io/${{ github.repository }}/nexshape-php
   IMAGE_WEB: ghcr.io/${{ github.repository }}/nexshape-web
+  IMAGE_MYSQL: ghcr.io/${{ github.repository }}/nexshape-mysql
+  MYSQL_BASE_DIGEST: sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
 
 jobs:
   build:
@@ -79,5 +81,27 @@ jobs:
           labels: ${{ steps.meta_web.outputs.labels }}
           build-args: |
             NEXSHAPE_BUILD_VERSION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Meta MySQL
+        id: meta_mysql
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_MYSQL }}
+          tags: |
+            type=sha,prefix=
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build and push MySQL hardened
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/mysql/Dockerfile.production
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta_mysql.outputs.tags }}
+          labels: ${{ steps.meta_mysql.outputs.labels }}
+          build-args: |
+            MYSQL_DIGEST=${{ env.MYSQL_BASE_DIGEST }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

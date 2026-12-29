@@ -344,7 +344,13 @@ services:
         max-file: "3"
 
   mysql:
-    image: mysql:8.4
+    image: ${NEXSHAPE_MYSQL_IMAGE:-nexshape-production-mysql:${NEXSHAPE_IMAGE_TAG:-local}}
+    build:
+      context: ..
+      dockerfile: docker/mysql/Dockerfile.production
+      args:
+        MYSQL_DIGEST: ${MYSQL_BASE_DIGEST:-sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     command:
       - --character-set-server=utf8mb4
