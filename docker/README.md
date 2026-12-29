@@ -37,3 +37,14 @@ Alternativa sem Docker: [docs/DESENVOLVIMENTO_LOCAL.md](../docs/DESENVOLVIMENTO_
 | [../docs/COOLIFY_VARIAVEIS_CHECKLIST.md](../docs/COOLIFY_VARIAVEIS_CHECKLIST.md) | Checklist obrigatoriedade / consumidores |
 
 Documentação operacional: [docs/DOCKER_PRODUCAO_COOLIFY.md](../docs/DOCKER_PRODUCAO_COOLIFY.md).
+
+## Homologação staging 1 (isolada)
+
+| Artefacto | Descrição |
+|-----------|-----------|
+| [compose.staging.yaml](./compose.staging.yaml) | Stack espelhada para C1–C15; rede/volumes/credenciais **exclusivos** |
+| [env.staging.example](./env.staging.example) | Modelo — copiar para `docker/.env.staging` |
+| [staging/staging-ops.sh](./staging/staging-ops.sh) | `init`, `validate`, `rollback` |
+| [../docs/security/STAGING_HOMOLOGATION_PLAN.md](../docs/security/STAGING_HOMOLOGATION_PLAN.md) | Plano executável |
+
+Não substitui nem altera `compose.production.yaml`.

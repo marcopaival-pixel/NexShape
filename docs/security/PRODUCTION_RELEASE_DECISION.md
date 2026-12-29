@@ -2,7 +2,8 @@
 
 **Referência produção (Debian):** commit `112eb82914893b7efb8b3957878a3c288cd8a35c`  
 **POC Alpine (experimental):** branch `security/poc-php-alpine-production` — ver [PHP_ALPINE_POC.md](./PHP_ALPINE_POC.md)  
-**Data da decisão:** 2026-12-29 (atualizado POC Alpine + evidências VPS finais)  
+**Commit referência SQLite/staging:** `19910db87b1376ec292f54e7ecbc7e64e3904199`  
+**Data da decisão:** 2026-12-29 (causa raiz SQLite Alpine; staging 1 priorizado)  
 **Política:** Coolify **Strict** (Grype/Trivy — High e Critical bloqueiam deploy).  
 **Evidências detalhadas:** [SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) · Homologação: [STAGING_HOMOLOGATION_PLAN.md](./STAGING_HOMOLOGATION_PLAN.md)
 
@@ -21,7 +22,7 @@
 | Nginx `nexshape-production-web` | Sem H/C reportados | **Compatível** com GO técnico |
 | Redis `nexshape-production-redis` | 2 Low (Grype) | **Compatível** |
 | MySQL `nexshape-production-mysql` | Trivy **0** H/C; Grype **7** H (majoria FIPS/mismatch) | **Condicional** — ver §2 e matriz em SECURITY_FINAL_BLOCKERS §3 |
-| PHP Alpine `alpine-poc` (POC) | Grype **2** H (`sqlite-libs`); Trivy **0** H/C; build VPS OK | **Não produção** — homologação pendente |
+| PHP Alpine `alpine-poc` (POC) | Grype **2** H (`sqlite-libs`); Trivy **0** H/C; build VPS OK | **Não produção** — homologação C1–C15 em **staging 1**; CVE **upstream** (§4.2) |
 
 O Compose de produção **não** permite deploy parcial pelo Coolify; portanto **NO-GO global** até PHP passar ou existir **decisão formal de risco aceito** (fora do escopo deste documento técnico — requer aprovação de negócio e registro de exceção **por CVE**, não lista genérica).
 
@@ -52,7 +53,8 @@ Se após análise **todos** os 7 forem FIPS-only / mismatch NEVR: MySQL deixa de
 1. **Rebuild periódico** quando Debian publicar DSA para `libxml2`, `curl`, etc. (`apt-get upgrade` já no Dockerfile).
 2. **Backlog produto:** mover `mysqldump` para sidecar ou `docker exec` no serviço MySQL → remove Perl/Kerberos do PHP (reduz matches, não elimina libcurl/libxml2).
 3. **Exceção de risco documentada** por CVE (aprovada fora do repo) — **proibido** exceção genérica no scanner.
-4. **POC Alpine** — `Dockerfile.php-alpine` + tag `nexshape-production-php:alpine-poc` (não deployada). Build amd64 validado em dev; **Grype/Trivy na VPS pendentes**. Matriz: [PHP_ALPINE_VALIDATION.md](./PHP_ALPINE_VALIDATION.md). Comparativo: [PHP_DEBIAN_VS_ALPINE.md](./PHP_DEBIAN_VS_ALPINE.md).
+4. **POC Alpine** — `Dockerfile.php-alpine` + tag `nexshape-production-php:alpine-poc` (não deployada). Build amd64 e scanners VPS **registrados**; matriz C1–C15 via [STAGING_HOMOLOGATION_PLAN.md](./STAGING_HOMOLOGATION_PLAN.md) + [PHP_ALPINE_VALIDATION.md](./PHP_ALPINE_VALIDATION.md). Comparativo: [PHP_DEBIAN_VS_ALPINE.md](./PHP_DEBIAN_VS_ALPINE.md).
+5. **Staging isolado** — `docker/compose.staging.yaml` (sem alterar Compose prod).
 
 ---
 
@@ -63,9 +65,17 @@ Se após análise **todos** os 7 forem FIPS-only / mismatch NEVR: MySQL deixa de
 | Novo Dockerfile experimental | **Nenhum** — produção continua Debian `docker/production/Dockerfile` |
 | Scanner / Compose prod | **Inalterados** |
 | Scans VPS Alpine | **Registrados** — 2 High sqlite; scanner integrado `vulnerability_policy_failures=2` (PHP POC + MySQL) |
-| Evidência de mitigação PHP | **Incompleta** até testes C1–C15 + 0 High ou exceção formal |
+| Evidência funcional | **Incompleta** até C1–C15 em staging 1 com evidências arquivadas |
+| Mitigação `sqlite-libs` via `NEXSHAPE_ALPINE_SQLITE=0` | **Invalidada** — PHP oficial permanece ligado a `libsqlite3.so.0` ([SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) §2) |
+| Correção CVE-2026-154739/740 | **Bloqueador upstream** Alpine até pacote corrigido verificável |
 
-**Veredito POC:** continua **NO-GO** para produção; Alpine é caminho de investigação, não liberação.
+**Veredito POC:** continua **NO-GO** para produção; **GO preparação** homologação staging 1 com imagem `alpine-poc` já validada na VPS.
+
+### 4.2. SQLite Alpine — decisão técnica
+
+- **NO-GO** permanece enquanto Grype reportar High em `sqlite-libs` **e** política Strict não tiver exceção assinada por CVE.
+- **Não** planejar zerar High removendo pacotes APK ou variante `nosqlite`.
+- **Prioridade operacional:** executar matriz C1–C15; manter pendência MySQL **ELSA-2026-120656** e **ELSA-2026-121299** conforme [SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) §3.
 
 ---
 
