@@ -140,7 +140,7 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
 | Grype/Trivy Debian `112eb82` | VPS | **Já documentado** na auditoria 2026-12-29 (baseline) |
 | `composer audit` | `validate-alpine-poc.sh` (`docker cp` + `composer:2`) | **Executado** dev 2026-12-29 — 0 advisories |
 | Laravel `phpunit` / Pest | Ambiente com `.env` test | **Pendente** |
-| Auth, multiempresa, APIs, MP/Asaas, Finance Hub, SSO, IA, PDF, imagens, filas, HTTPS, Redis, backup/restore, i18n/fontes | Staging dedicado (não produção) | **Pendente** |
+| Auth, multiempresa, APIs, MP/Asaas, Finance Hub, SSO, IA, PDF, imagens, filas, HTTPS, Redis, backup/restore, i18n/fontes | **Staging 1** (`compose.staging.yaml`) | **Prioridade** — [STAGING_HOMOLOGATION_PLAN.md](./STAGING_HOMOLOGATION_PLAN.md) |
 | `mysqldump` TLS/auth vs MySQL 8.4 | Container POC + MySQL de teste | **Pendente** |
 
 ---
@@ -160,6 +160,7 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
 2. **Ganho de segurança** só é mensurável após Grype/Trivy na VPS; baseline Debian permanece **17 Critical / 133 High** (Grype) na auditoria recente.
 3. **Risco musl:** bibliotecas PHP/PECL e pacotes Alpine podem divergir do caminho glibc testado em produção — exige bateria funcional completa antes de qualquer troca de `Dockerfile` principal.
 4. **MySQL client:** `mariadb-client` no Alpine é decisão de **cliente**, não troca do servidor MySQL; validar `mysqldump --ssl*` e credenciais reais em staging.
-5. **Recomendação:** manter **NO-GO** de produção até scans VPS + testes funcionais; usar esta branch apenas como POC documentada.
+5. **SQLite / CVE-2026-154739/740:** `NEXSHAPE_ALPINE_SQLITE=0` **não** remove `libsqlite3.so.0` da imagem oficial PHP — ver [SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) §2; aguardar pacote Alpine corrigido.
+6. **Recomendação:** manter **NO-GO** de produção; executar C1–C15 em staging 1 com tag `alpine-poc`.
 
 Ver também: [PHP_DEBIAN_VS_ALPINE.md](./PHP_DEBIAN_VS_ALPINE.md), [PHP_ALPINE_VALIDATION.md](./PHP_ALPINE_VALIDATION.md), [PRODUCTION_RELEASE_DECISION.md](./PRODUCTION_RELEASE_DECISION.md).

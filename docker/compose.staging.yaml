@@ -1,0 +1,251 @@
+# NexShape — homologação funcional isolada (staging 1)
+# Uso: somente VPS/lab. NÃO cadastrar no Coolify de produção.
+#
+# Pré-requisitos:
+#   cp docker/env.staging.example docker/.env.staging
+#   # editar credenciais + APP_KEY exclusiva
+#   docker compose -f docker/compose.staging.yaml --env-file docker/.env.staging up -d
+#
+# Ver: docs/security/STAGING_HOMOLOGATION_PLAN.md
+
+name: nexshape-staging-1
+
+x-staging-env: &staging-env
+  # Caminho relativo ao diretório deste ficheiro (`docker/`)
+  env_file:
+    - .env.staging
+
+x-staging-logging: &staging-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  web:
+    platform: linux/amd64
+    image: ${NEXSHAPE_WEB_IMAGE:?Defina NEXSHAPE_WEB_IMAGE (tag build VPS/CI)}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    <<: *staging-env
+    depends_on:
+      php:
+        condition: service_healthy
+    networks:
+      - nexshape-staging
+    volumes:
+      - nexshape-staging-storage:/var/www/html/storage:ro
+    ports:
+      # Acesso restrito: túnel SSH ou proxy interno — sem bind 0.0.0.0
+      - "127.0.0.1:${STAGING_HTTP_PORT:-18081}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/up >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    logging: *staging-logging
+
+  php:
+    platform: linux/amd64
+    image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE (ex. nexshape-production-php:alpine-poc)}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    <<: *staging-env
+    environment:
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+      OPTIMIZE_ON_START: ${OPTIMIZE_ON_START:-true}
+    volumes:
+      - nexshape-staging-storage:/var/www/html/storage
+      - nexshape-staging-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - nexshape-staging
+    expose:
+      - "9000"
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    logging: *staging-logging
+
+  queue:
+    platform: linux/amd64
+    image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    <<: *staging-env
+    environment:
+      RUN_MIGRATIONS: "false"
+      OPTIMIZE_ON_START: "false"
+    command:
+      - php
+      - artisan
+      - queue:work
+      - redis
+      - --sleep=3
+      - --tries=3
+      - --max-time=3600
+      - --queue=default,pdf,webhooks,ai
+    volumes:
+      - nexshape-staging-storage:/var/www/html/storage
+      - nexshape-staging-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+    networks:
+      - nexshape-staging
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck queue --no-interaction"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+    logging: *staging-logging
+
+  scheduler:
+    platform: linux/amd64
+    image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    <<: *staging-env
+    environment:
+      RUN_MIGRATIONS: "false"
+      OPTIMIZE_ON_START: "false"
+    command:
+      - php
+      - artisan
+      - schedule:work
+    volumes:
+      - nexshape-staging-storage:/var/www/html/storage
+      - nexshape-staging-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+    networks:
+      - nexshape-staging
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck scheduler --no-interaction"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  reverb:
+    platform: linux/amd64
+    image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    <<: *staging-env
+    environment:
+      RUN_MIGRATIONS: "false"
+      OPTIMIZE_ON_START: "false"
+    command:
+      - php
+      - artisan
+      - reverb:start
+      - --host=0.0.0.0
+      - --port=8080
+    volumes:
+      - nexshape-staging-storage:/var/www/html/storage
+      - nexshape-staging-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - nexshape-staging
+    ports:
+      - "127.0.0.1:${STAGING_REVERB_PORT:-18082}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck reverb --no-interaction"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mysql:
+    platform: linux/amd64
+    image: ${NEXSHAPE_MYSQL_IMAGE:?Defina NEXSHAPE_MYSQL_IMAGE}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max_connections=150
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-nexshape_staging}
+      MYSQL_USER: ${DB_USERNAME:-nexshape_staging}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD em .env.staging}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Defina MYSQL_ROOT_PASSWORD em .env.staging}
+    volumes:
+      - nexshape-staging-mysql:/var/lib/mysql
+    networks:
+      - nexshape-staging
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    logging: *staging-logging
+
+  redis:
+    platform: linux/amd64
+    image: ${NEXSHAPE_REDIS_IMAGE:?Defina NEXSHAPE_REDIS_IMAGE}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:?Defina REDIS_PASSWORD em .env.staging}
+    volumes:
+      - nexshape-staging-redis:/data
+    networks:
+      - nexshape-staging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Defina REDIS_PASSWORD em .env.staging}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  nexshape-staging:
+    name: nexshape-staging-1-net
+    driver: bridge
+
+volumes:
+  nexshape-staging-mysql:
+    name: nexshape-staging-1-mysql
+  nexshape-staging-redis:
+    name: nexshape-staging-1-redis
+  nexshape-staging-storage:
+    name: nexshape-staging-1-storage
+  nexshape-staging-bootstrap-cache:
+    name: nexshape-staging-1-bootstrap-cache

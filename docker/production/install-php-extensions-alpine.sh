@@ -2,7 +2,8 @@
 # Extensões PHP NexShape — estágio Alpine (vendor CLI + runtime FPM). Alinhado ao composer.lock / Laravel 12.
 set -eu
 
-# 1 = incluir SQLite (PHPUnit/CI). 0 = runtime produção experimental sem libsqlite (ver docs/security).
+# 1 = instalar pdo_sqlite via NexShape (sqlite-dev/sqlite-libs APK). 0 = omitir camada NexShape
+# apenas — a imagem oficial php:*-alpine permanece ligada a libsqlite3.so.0 (ver SECURITY_FINAL_BLOCKERS §2).
 NEXSHAPE_ALPINE_SQLITE="${NEXSHAPE_ALPINE_SQLITE:-1}"
 
 BUILD_PKGS="
@@ -123,6 +124,26 @@ verify_forbidden_build_absent() {
     done
 }
 
+# Variante 0: não remove SQLite upstream; valida apenas a camada NexShape.
+verify_nosqlite_nexshape_layer() {
+    if [ "$NEXSHAPE_ALPINE_SQLITE" != "0" ]; then
+        return 0
+    fi
+    if apk info -e sqlite-dev >/dev/null 2>&1; then
+        echo "FATAL: sqlite-dev must not remain when NEXSHAPE_ALPINE_SQLITE=0" >&2
+        exit 1
+    fi
+    if apk info -e sqlite-libs >/dev/null 2>&1; then
+        echo "NOTE: sqlite-libs present — expected from official PHP (ldd php → libsqlite3.so.0). Not scanner-mitigable via APK removal." >&2
+    fi
+    if php -m 2>/dev/null | tr '[:upper:]' '[:lower:]' | grep -qx sqlite3; then
+        echo "NOTE: sqlite3 extension from upstream PHP build (--with-sqlite3)." >&2
+    fi
+    if php -m 2>/dev/null | tr '[:upper:]' '[:lower:]' | grep -qx pdo_sqlite; then
+        echo "NOTE: pdo_sqlite may load from upstream build even when NexShape skips docker-php-ext-install pdo_sqlite." >&2
+    fi
+}
+
 apk update
 apk add --no-cache \
     ${PHPIZE_DEPS:-} \
@@ -149,17 +170,7 @@ if [ "${NEXSHAPE_PURGE_PHP_BUILD_DEPS:-0}" = "1" ]; then
     verify_libcurl_runtime
     verify_php_ldd
     verify_forbidden_build_absent
-
-    if [ "$NEXSHAPE_ALPINE_SQLITE" = "0" ]; then
-        if apk info -e sqlite-libs >/dev/null 2>&1; then
-            echo "FATAL: sqlite-libs must not be installed when NEXSHAPE_ALPINE_SQLITE=0" >&2
-            exit 1
-        fi
-        if php -m | tr '[:upper:]' '[:lower:]' | grep -qx pdo_sqlite; then
-            echo "FATAL: pdo_sqlite must not be loaded when NEXSHAPE_ALPINE_SQLITE=0" >&2
-            exit 1
-        fi
-    fi
+    verify_nosqlite_nexshape_layer
 fi
 
 rm -rf /var/cache/apk/* /tmp/pear /tmp/package.xml

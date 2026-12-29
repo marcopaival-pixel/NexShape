@@ -12,7 +12,7 @@ ARG PHP_FPM_DIGEST=sha256:1061d28805c2fb1c748a8dba4a7395c61efc1d3d9a59c95511ddec
 
 ARG GOSU_VERSION=1.17
 ARG GO_IMAGE=golang:1.26-bookworm
-# 1 = SQLite em runtime (PDO + sqlite-libs). 0 = variante experimental produção (CI/testes mantêm 1).
+# 1 = NexShape instala pdo_sqlite + sqlite-libs APK. 0 = omitir camada NexShape (libsqlite upstream permanece).
 ARG NEXSHAPE_ALPINE_SQLITE=1
 
 FROM ${GO_IMAGE} AS gosu-builder

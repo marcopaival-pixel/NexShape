@@ -1,6 +1,6 @@
 # NexShape — Tratamento final dos bloqueios de segurança
 
-**Commit de referência (pedido):** `2df80dd092a8d0a2b8138aed84ff1ce0df818fbf` (documentação alinhada ao estado do repositório em 2026-12-29)  
+**Commit de referência (pedido):** `19910db87b1376ec292f54e7ecbc7e64e3904199` (causa raiz SQLite Alpine + staging 1)  
 **Fonte primária:** evidências reais da VPS + export Coolify 2026-12-29  
 **Escopo:** bloqueios residuais do scanner Strict e preparação de homologação — **sem** nova fase genérica de hardening.
 
@@ -54,51 +54,69 @@ Permanece bloqueador dominante (centenas de H/C em distro Trixie); POC Alpine é
 
 ---
 
-## 2. SQLite no PHP Alpine — CVE-2026-154739 / CVE-2026-154740
+## 2. SQLite no PHP Alpine — causa raiz (VPS) e CVE-2026-154739 / CVE-2026-154740
 
-### Pacote e correção oficial
+### Evidência VPS — build `alpine-poc-nosqlite` (FATAL confirmado)
+
+| Diagnóstico | Resultado |
+|-------------|-----------|
+| `sqlite-libs` instalado | **3.54.1-r1** |
+| `ldd` `php` / `php-fpm` | dependência **`libsqlite3.so.0`** |
+| Configure PHP oficial | `--with-pdo-sqlite=/usr` e `--with-sqlite3=/usr` |
+| Extensões carregadas | `sqlite3`, `pdo_sqlite` (upstream + opcional NexShape) |
+| `mariadb-client` | **sem** dependência direta de SQLite |
+| `apk del --simulate sqlite-libs` | pacote **preservado** (`so:libsqlite3.so.0` requerido pelos binários PHP) |
+
+**Causa raiz:** os bloqueadores Grype em `sqlite-libs` **não** são elimináveis removendo apenas pacotes APK ou omitindo `docker-php-ext-install pdo_sqlite` na camada NexShape. A imagem oficial `php:8.3-*-alpine` já vincula `libsqlite3` em tempo de compilação. Forçar remoção violaria integridade binária e **não** é permitido pela política do projeto.
+
+### Pacote Alpine vs correção upstream (consulta 2026-12-29)
 
 | Item | Detalhe |
 |------|---------|
-| Pacote | `sqlite-libs` **3.54.1-r1** (Alpine **3.25.1**); `apk upgrade` sem versão corrigida em 2026-12-29 |
-| Biblioteca | `/usr/lib/libsqlite3.so.3.54.1` |
-| CVE High (Grype) | [CVE-2026-154740](https://nvd.nist.gov/) — heap overflow FTS5 `fts5MergePrefixLists()` (≤ 3.55.0) |
-| | [CVE-2026-154739](https://nvd.nist.gov/) — heap overflow FTS5 `fts5ExprNearIsMatch()` / `pgsz=65536` (≤ 3.55.0) |
-| Fix upstream | [2e21a28](https://github.com/sqlite/sqlite/commit/2e21a28e8d6f579abceae3e995797a866e83356e), [2f98790](https://github.com/sqlite/sqlite/commit/2f98790dd224128726c92a5771334d50fbab5f3a) — **> 3.55.0**; **sem** pacote Alpine estável ainda |
+| Pacote runtime | `sqlite-libs` **3.54.1-r1** (branch **3.25-main**); `apk upgrade` **sem** versão superior no repositório estável |
+| CVE High (Grype/NVD) | [CVE-2026-154740](https://www.cve.org/CVERecord?id=CVE-2026-154740) — FTS5 `fts5MergePrefixLists()` (afetadas versões **≤ 3.55.0**) |
+| | [CVE-2026-154739](https://www.cve.org/CVERecord?id=CVE-2026-154739) — FTS5 `fts5ExprNearIsMatch()` / `pgsz=65536` (≤ 3.55.0) |
+| Patches SQLite.org | [2e21a28](https://github.com/sqlite/sqlite/commit/2e21a28e8d6f579abceae3e995797a866e83356e), [2f98790](https://github.com/sqlite/sqlite/commit/2f98790dd224128726c92a5771334d50fbab5f3a) — **após** tag 3.55.0 |
+| Alpine **edge** | `sqlite` **3.55.0-r0** ([Alpine packages](https://security.alpinelinux.org/srcpkg/sqlite)) — ainda dentro do intervalo “through 3.55.0” das CVEs; **não** constitui correção verificável para Strict |
+| AlmaLinux / Oracle (referência MySQL) | [ELSA-2026-120656](https://linux.oracle.com/errata/) — `sqlite-libs` **3.34.1-13.el9_9** (paralelo ao item MySQL §3) |
+| Backport Alpine viável? | **Aguardar** release de segurança Alpine (ex. `3.54.1-r2+` ou `>3.55.0` com patches). Repin manual de APK edge **sem** evidência de segurança = **não** adotado |
+
+**Bloqueador upstream registrado:** mitigação do PHP Alpine POC para **0 High** em `sqlite-libs` depende de **pacote Alpine/SQLite corrigido** ou exceção formal por CVE — **não** de rebuilds repetitivos `nosqlite`.
 
 ### Uso real no NexShape
 
 | Contexto | SQLite |
 |----------|--------|
-| **Produção** | `DB_CONNECTION=mysql` — **sem** engine SQLite em runtime |
-| **PHPUnit / CI** | `sqlite` `:memory:` (`phpunit.xml`, workflows GitHub) |
-| **Código** | Ramos `getDriverName() === 'sqlite'` (Pulse, dashboards) — inativos com MySQL |
+| **Produção** | `DB_CONNECTION=mysql` — **sem** engine SQLite em runtime de negócio |
+| **PHPUnit / CI** | `sqlite` `:memory:` — runner **GitHub/checkout**, não imagem FPM prod |
+| **Código** | Ramos `sqlite` (Pulse, etc.) inativos com MySQL |
+| **Exploração FTS5** | Superfície **baixa** com MySQL-only (sem SQL arbitrário em engine SQLite) — **não** substitui correção de pacote para Strict |
 
-### Extensão PHP oficial / transitivas
+### Semântica corrigida — `NEXSHAPE_ALPINE_SQLITE=0`
 
-- `pdo_sqlite` é compilada via `docker-php-ext-install` com `sqlite-dev` → puxa `sqlite-libs` no runtime.
-- A imagem base `php:*-alpine` **não** exige SQLite para FPM; dependência é **escolha NexShape** (extensão + CI).
+Controla **somente a camada NexShape** (`sqlite-dev` / `docker-php-ext-install pdo_sqlite` / verificação de extensão na matriz). **Não** remove `sqlite-libs` nem desliga extensões compiladas na imagem oficial.
 
-### Variante experimental sem SQLite (produção)
+| | `NEXSHAPE_ALPINE_SQLITE=1` (padrão `alpine-poc`) | `NEXSHAPE_ALPINE_SQLITE=0` |
+|--|--------------------------------------------------|------------------------------|
+| Instala `sqlite-dev` + `pdo_sqlite` NexShape | Sim | **Não** |
+| `sqlite-libs` no runtime | Sim | **Sim** (upstream PHP) |
+| Grype High `sqlite-libs` | **2** | **2** (esperado — **não** usar como mitigação scanner) |
+| Homologação C1–C15 | **Imagem validada** `alpine-poc` | Não priorizar |
 
-Build **opcional** (não altera tag `alpine-poc` padrão):
+**Decisão:** homologação **imediata** em staging 1 com `nexshape-production-php:alpine-poc`. **Parar** builds experimentais `alpine-poc-nosqlite` como tentativa de zerar CVE.
 
-```bash
-docker build --platform linux/amd64 \
-  -f docker/production/Dockerfile.php-alpine \
-  --target php-runtime \
-  --build-arg NEXSHAPE_ALPINE_SQLITE=0 \
-  -t nexshape-production-php:alpine-poc-nosqlite .
-```
+### Avaliação (não implementada) — PHP compilado `--without-pdo-sqlite` / `--without-sqlite3`
 
-| | Com SQLite (padrão) | `NEXSHAPE_ALPINE_SQLITE=0` |
-|--|-------------------|----------------------------|
-| `pdo_sqlite` | Sim | **Não** |
-| `sqlite-libs` | Sim | **Não** (verificação no install script) |
-| CI / `php artisan test` na imagem | Sim | **Não** — testes permanecem em CI Debian/checkout |
-| Grype High `sqlite-libs` | **2** | **Esperado 0** High neste pacote (revalidar na VPS) |
+| Fator | Impacto |
+|-------|---------|
+| Manutenção | Fork do pipeline `docker-library/php` + rebuild por **cada** security release 8.3.x |
+| Digests | Perda de paridade com imagens oficiais pinadas (`PHP_CLI_DIGEST` / `PHP_FPM_DIGEST`) |
+| Extensões PECL/apk | Revalidar `install-php-extensions-alpine.sh`, musl, `validate-build-arch-alpine.sh` a cada bump |
+| CI/CD | Job dedicado de build multi-stage (~15–30 min) antes de qualquer deploy |
+| Risco funcional | Regressões sutis (extensões que assumem sqlite presente) |
+| **Conclusão** | Custo de manutenção **alto** vs benefício; **só** justificável se Alpine não publicar correção em prazo de negócio **e** exceção de risco for negada |
 
-**Decisão:** manter SQLite na imagem **de testes/POC completa**; usar variante `nosqlite` apenas após homologação C1–C15 se a política Strict exigir zero High antes de substituir Debian.
+Não iniciar implementação neste sprint.
 
 ---
 
@@ -129,9 +147,10 @@ Verificação cruzada: `rpm -q` na imagem taggeada, [Oracle Linux Errata](https:
 | `compare-php-extensions.sh` | Normaliza `Zend OPcache` → `opcache`; `[FAIL]` quando extensão ausente em **ambas** as imagens |
 | `validate-alpine-poc.sh` | Exit codes após `set +e`; aborta se build falhar (não reusa tag); reutiliza `scan-production-images.sh` via `NEXSHAPE_SCAN_IMAGES`; separa falha operacional vs reprovação (exit 2); `composer audit` com log em `composer-audit.txt` |
 | `scan-production-images.sh` | `NEXSHAPE_SCAN_IMAGES` (lista opcional) para scan de uma imagem na POC |
-| `install-php-extensions-alpine.sh` + `Dockerfile.php-alpine` | `NEXSHAPE_ALPINE_SQLITE=0` variante experimental |
+| `install-php-extensions-alpine.sh` + `Dockerfile.php-alpine` | `NEXSHAPE_ALPINE_SQLITE=0` = só camada NexShape; build **não** remove libsqlite upstream |
+| `compose.staging.yaml` + `env.staging.example` + `staging/staging-ops.sh` | Stack staging 1 isolada (rede/volumes/credenciais) |
 | `test-phase3-scripts.sh` | Testes mock para compare-php-extensions |
-| `STAGING_HOMOLOGATION_PLAN.md` | Plano de homologação isolada |
+| `STAGING_HOMOLOGATION_PLAN.md` | Plano executável C1–C15 |
 
 ---
 
@@ -146,13 +165,11 @@ grep -E 'operational_|vulnerability_policy' /root/nexshape-security/<tag>/summar
 NEXSHAPE_ALPINE_TAG=alpine-poc bash docker/production/validate-alpine-poc.sh
 cat /root/nexshape-security/alpine-poc-alpine-poc/validation-summary.txt
 
-# Variante sem SQLite (experimental)
-docker build --platform linux/amd64 -f docker/production/Dockerfile.php-alpine \
-  --target php-runtime --build-arg NEXSHAPE_ALPINE_SQLITE=0 \
-  -t nexshape-production-php:alpine-poc-nosqlite .
-NEXSHAPE_SCAN_IMAGES=nexshape-production-php:alpine-poc-nosqlite \
-  NEXSHAPE_SCAN_REPORT_DIR=/root/nexshape-security/alpine-nosqlite \
-  bash docker/production/scan-production-images.sh
+# Staging 1 (homologação — não produção)
+cp docker/env.staging.example docker/.env.staging
+# editar APP_KEY/senhas; ajustar NEXSHAPE_*_IMAGE
+bash docker/staging/staging-ops.sh init
+bash docker/staging/staging-ops.sh validate
 
 # MySQL — evidência RPM
 docker run --rm --entrypoint rpm nexshape-production-mysql:<tag> -q openssl gnutls sqlite-libs shadow-utils
@@ -169,8 +186,8 @@ docker run --rm --entrypoint rpm nexshape-production-mysql:<tag> -q openssl gnut
 | Grype/Trivy PHP Alpine | ✅ registrado |
 | `composer audit` | ✅ 0 advisories |
 | `test-phase3-scripts.sh` (dev/WSL) | ⏳ reexecutar após merge |
-| Homologação funcional C1–C15 | ⏳ ver [STAGING_HOMOLOGATION_PLAN.md](./STAGING_HOMOLOGATION_PLAN.md) |
-| Variante `alpine-poc-nosqlite` scan | ⏳ VPS |
+| Homologação funcional C1–C15 (staging 1) | ⏳ **prioridade** — [STAGING_HOMOLOGATION_PLAN.md](./STAGING_HOMOLOGATION_PLAN.md) |
+| Variante `alpine-poc-nosqlite` | ❌ **invalidada** como mitigação (causa raiz §2) |
 
 ---
 
@@ -178,7 +195,7 @@ docker run --rm --entrypoint rpm nexshape-production-mysql:<tag> -q openssl gnut
 
 | Bloqueador | Mitigação possível | Prazo |
 |------------|-------------------|-------|
-| **2× High `sqlite-libs`** (PHP Alpine) | Alpine package > 3.55 **ou** runtime `NEXSHAPE_ALPINE_SQLITE=0` após homologação | Aguardar upstream / homologação |
+| **2× High `sqlite-libs`** (PHP Alpine) | Pacote **Alpine** `sqlite-libs` com patches oficiais (**>3.55.0** backport ou release corrigida documentada) | **Upstream Alpine/SQLite** — sem rebuilds nosqlite |
 | **7× High Grype MySQL** | Rebuild com `shadow-utils` `el9_9.1`, `sqlite-libs` `13`; documentar FIPS como N/A | Próximo rebuild imagem MySQL |
 | **PHP Debian produção** | DSA Debian / migração Alpine pós C1–C15 | Fora deste sprint |
 | **ELSA-2026-500448** | Errata Oracle pública | Inconclusivo |

@@ -138,7 +138,7 @@ Inalterado — ver histórico neste ficheiro e `PRODUCTION_RELEASE_DECISION.md`.
 | 5 | UID/GID volumes | ✅ documentado em [PHP_DEBIAN_VS_ALPINE.md](./PHP_DEBIAN_VS_ALPINE.md) §1.1 |
 | 6 | CVE `sqlite-libs` | ✅ §B.1 — manter `pdo_sqlite` |
 | 7 | `validate-alpine-poc.sh` contabiliza falhas | ✅ falhas operacionais vs `policy_reprovals`; scanner integrado; build aborta se falhar |
-| 7b | Variante `NEXSHAPE_ALPINE_SQLITE=0` | ✅ build-arg documentado em SECURITY_FINAL_BLOCKERS §2 |
+| 7b | Variante `NEXSHAPE_ALPINE_SQLITE=0` | ⚠️ só camada NexShape; **não** zera Grype — ver SECURITY_FINAL_BLOCKERS §2 |
 | 8 | Evidências neste ficheiro | ✅ rebuild + scanners + smoke |
 
 **Não modificado (pedido):** Dockerfile Debian, Compose prod., MySQL/Nginx/Redis, scanner integrado, credenciais, deploy, migrations, prune.
