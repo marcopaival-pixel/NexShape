@@ -4,7 +4,7 @@ Cadastre no recurso **Docker Compose** (ambiente do projeto). O ficheiro `docker
 
 **Serviços consumidores:** `php`, `queue`, `scheduler` e `reverb` partilham o anchor `x-laravel-environment`. `mysql` e `redis` usam apenas credenciais de infra. `web` (Nginx) não recebe variáveis Laravel.
 
-**Release:** `NEXSHAPE_IMAGE_TAG` (ex. git SHA), opcional `NEXSHAPE_PHP_IMAGE` / `NEXSHAPE_WEB_IMAGE` / `NEXSHAPE_MYSQL_IMAGE` / `NEXSHAPE_REDIS_IMAGE` (GHCR ou build Coolify) — [PRODUCAO_REQUISITOS_INFRA.md](./PRODUCAO_REQUISITOS_INFRA.md). Opcional `MYSQL_BASE_DIGEST`, `REDIS_BASE_DIGEST`, `PHP_BASE_DIGEST` e `NGINX_BASE_DIGEST` ao rebuildar imagens endurecidas — [security/DOCKER_SECURITY_AUDIT.md](./security/DOCKER_SECURITY_AUDIT.md), [security/PHP_WEB_REMEDIATION.md](./security/PHP_WEB_REMEDIATION.md), [security/REDIS_REMEDIATION.md](./security/REDIS_REMEDIATION.md).
+**Release:** `NEXSHAPE_IMAGE_TAG` (ex. git SHA), opcional `NEXSHAPE_PHP_IMAGE` / `NEXSHAPE_WEB_IMAGE` / `NEXSHAPE_MYSQL_IMAGE` / `NEXSHAPE_REDIS_IMAGE` (GHCR ou build Coolify) — [PRODUCAO_REQUISITOS_INFRA.md](./PRODUCAO_REQUISITOS_INFRA.md). Opcional `MYSQL_BASE_DIGEST`, `REDIS_BASE_DIGEST`, `PHP_CLI_BASE_DIGEST`, `PHP_FPM_BASE_DIGEST` e `NGINX_BASE_DIGEST` ao rebuildar imagens endurecidas (VPS **linux/amd64**; remova `PHP_BASE_DIGEST` legado se ainda existir no painel) — [security/DOCKER_SECURITY_AUDIT.md](./security/DOCKER_SECURITY_AUDIT.md), [security/PHP_WEB_REMEDIATION.md](./security/PHP_WEB_REMEDIATION.md), [security/REDIS_REMEDIATION.md](./security/REDIS_REMEDIATION.md).
 
 ---
 

@@ -10,7 +10,7 @@
 | `composer audit --no-dev` | **0 advisories** |
 | `composer install --no-dev` | OK |
 | Build `nginx-runtime` → `nexshape-web:phase2-test` | OK |
-| Build `php-runtime` → `nexshape-php:phase2-test` (`linux/amd64`) | OK |
+| Build `php-runtime` → `nexshape-php:phase2-test` (`linux/amd64`) | OK (digest único corrigido em `fix/docker-amd64-production` — ver [DOCKER_AMD64_REMEDIATION.md](./DOCKER_AMD64_REMEDIATION.md)) |
 | Web: `curl` ausente no PATH | OK |
 | PHP: `gosu` go1.26.12, extensões gd/redis/pdo_mysql/curl, sem `gcc` | OK |
 | MySQL / Redis Dockerfiles | Inalterados (fase 1) |

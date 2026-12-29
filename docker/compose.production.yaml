@@ -14,7 +14,8 @@ x-nexshape-build: &nexshape-build
   args:
     PHP_VERSION: ${PHP_VERSION:-8.3}
     PHP_DISTRO: ${PHP_DISTRO:-trixie}
-    PHP_DIGEST: ${PHP_BASE_DIGEST:-sha256:4292250d19a88cf2cd310535a9c2cb92f533a9c64d9640e84841850ed173bdbf}
+    PHP_CLI_DIGEST: ${PHP_CLI_BASE_DIGEST:-sha256:404024f3b9952e3c418a634d2f0b37c188af32920fd6a2ecd5ea305c62a2b34a}
+    PHP_FPM_DIGEST: ${PHP_FPM_BASE_DIGEST:-sha256:e3bfbde2c74c0c75cf80ef90c1a6d4b7c7f782fd93e8a727435a20e9de2c1883}
     NGINX_DIGEST: ${NGINX_BASE_DIGEST:-sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce}
     NEXSHAPE_BUILD_VERSION: ${NEXSHAPE_IMAGE_TAG:-local}
 
@@ -174,10 +175,13 @@ x-laravel-environment: &laravel-environment
 
 services:
   web:
+    platform: linux/amd64
     image: ${NEXSHAPE_WEB_IMAGE:-nexshape-production-web:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
       <<: *nexshape-build
       target: nginx-runtime
+      platforms:
+        - linux/amd64
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     depends_on:
@@ -203,10 +207,13 @@ services:
         max-file: "5"
 
   php:
+    platform: linux/amd64
     image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
       <<: *nexshape-build
       target: php-runtime
+      platforms:
+        - linux/amd64
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
     environment:
@@ -238,6 +245,7 @@ services:
         max-file: "5"
 
   queue:
+    platform: linux/amd64
     image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
@@ -275,6 +283,7 @@ services:
         max-file: "5"
 
   scheduler:
+    platform: linux/amd64
     image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
@@ -309,6 +318,7 @@ services:
   # Laravel Reverb (protocolo Pusher). Ativar com BROADCAST_CONNECTION=reverb + variáveis REVERB_*.
   # Coolify: publicar porta 8080 (ou proxy WSS) — ver docs/BROADCASTING_PRODUCAO.md
   reverb:
+    platform: linux/amd64
     image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
     restart: unless-stopped
@@ -347,10 +357,13 @@ services:
         max-file: "3"
 
   mysql:
+    platform: linux/amd64
     image: ${NEXSHAPE_MYSQL_IMAGE:-nexshape-production-mysql:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
       context: ..
       dockerfile: docker/mysql/Dockerfile.production
+      platforms:
+        - linux/amd64
       args:
         MYSQL_DIGEST: ${MYSQL_BASE_DIGEST:-sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
@@ -381,10 +394,13 @@ services:
         max-file: "5"
 
   redis:
+    platform: linux/amd64
     image: ${NEXSHAPE_REDIS_IMAGE:-nexshape-production-redis:${NEXSHAPE_IMAGE_TAG:-local}}
     build:
       context: ..
       dockerfile: docker/production/redis/Dockerfile
+      platforms:
+        - linux/amd64
       args:
         REDIS_DIGEST: ${REDIS_BASE_DIGEST:-sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
     pull_policy: ${NEXSHAPE_PULL_POLICY:-build}

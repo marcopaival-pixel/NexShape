@@ -9,6 +9,11 @@ on:
       - 'docker/**'
       - 'backend/**'
       - '.github/workflows/docker-production.yml'
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'backend/**'
+      - '.github/workflows/docker-production.yml'
   workflow_dispatch:
 
 env:
@@ -19,12 +24,23 @@ env:
   IMAGE_REDIS: ghcr.io/${{ github.repository }}/nexshape-redis
   MYSQL_BASE_DIGEST: sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
   REDIS_BASE_DIGEST: sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-  PHP_BASE_DIGEST: sha256:4292250d19a88cf2cd310535a9c2cb92f533a9c64d9640e84841850ed173bdbf
+  # linux/amd64 — PHP 8.3.38 trixie (VPS Hostinger x86_64). Não reutilizar digest entre CLI e FPM.
+  PHP_CLI_BASE_DIGEST: sha256:404024f3b9952e3c418a634d2f0b37c188af32920fd6a2ecd5ea305c62a2b34a
+  PHP_FPM_BASE_DIGEST: sha256:e3bfbde2c74c0c75cf80ef90c1a6d4b7c7f782fd93e8a727435a20e9de2c1883
   PHP_DISTRO: trixie
   NGINX_BASE_DIGEST: sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+  DOCKER_BUILD_PLATFORM: linux/amd64
 
 jobs:
+  guard-digest-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce PHP CLI/FPM digest split
+        run: bash docker/production/check-php-digest-sources.sh
+
   build:
+    needs: guard-digest-sources
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -53,20 +69,36 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and push PHP runtime
+        id: build_php
         uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/production/Dockerfile
           target: php-runtime
+          platforms: ${{ env.DOCKER_BUILD_PLATFORM }}
+          provenance: false
+          sbom: false
           push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta_php.outputs.tags }}
+          tags: |
+            nexshape-php:ci-amd64
+            ${{ steps.meta_php.outputs.tags }}
           labels: ${{ steps.meta_php.outputs.labels }}
+          outputs: type=docker,dest=/tmp/nexshape-php-ci.tar
           build-args: |
             NEXSHAPE_BUILD_VERSION=${{ github.sha }}
             PHP_DISTRO=${{ env.PHP_DISTRO }}
-            PHP_DIGEST=${{ env.PHP_BASE_DIGEST }}
+            PHP_CLI_DIGEST=${{ env.PHP_CLI_BASE_DIGEST }}
+            PHP_FPM_DIGEST=${{ env.PHP_FPM_BASE_DIGEST }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Load PHP image for validation
+        run: |
+          docker load -i /tmp/nexshape-php-ci.tar
+          docker image inspect nexshape-php:ci-amd64 --format '{{.Os}}/{{.Architecture}}'
+
+      - name: Validate PHP image (linux/amd64)
+        run: bash docker/production/validate-production-php-image.sh nexshape-php:ci-amd64
 
       - name: Meta Web
         id: meta_web
@@ -83,13 +115,17 @@ jobs:
           context: .
           file: docker/production/Dockerfile
           target: nginx-runtime
+          platforms: ${{ env.DOCKER_BUILD_PLATFORM }}
+          provenance: false
+          sbom: false
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta_web.outputs.tags }}
           labels: ${{ steps.meta_web.outputs.labels }}
           build-args: |
             NEXSHAPE_BUILD_VERSION=${{ github.sha }}
             PHP_DISTRO=${{ env.PHP_DISTRO }}
-            PHP_DIGEST=${{ env.PHP_BASE_DIGEST }}
+            PHP_CLI_DIGEST=${{ env.PHP_CLI_BASE_DIGEST }}
+            PHP_FPM_DIGEST=${{ env.PHP_FPM_BASE_DIGEST }}
             NGINX_DIGEST=${{ env.NGINX_BASE_DIGEST }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -108,6 +144,9 @@ jobs:
         with:
           context: .
           file: docker/mysql/Dockerfile.production
+          platforms: ${{ env.DOCKER_BUILD_PLATFORM }}
+          provenance: false
+          sbom: false
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta_mysql.outputs.tags }}
           labels: ${{ steps.meta_mysql.outputs.labels }}
@@ -115,6 +154,15 @@ jobs:
             MYSQL_DIGEST=${{ env.MYSQL_BASE_DIGEST }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Validate MySQL image platform
+        if: github.event_name == 'pull_request'
+        run: |
+          docker buildx build --platform linux/amd64 \
+            -f docker/mysql/Dockerfile.production \
+            --load -t nexshape-mysql:ci-amd64 \
+            --build-arg MYSQL_DIGEST=${{ env.MYSQL_BASE_DIGEST }} .
+          test "$(docker image inspect nexshape-mysql:ci-amd64 --format '{{.Os}}/{{.Architecture}}')" = "linux/amd64"
 
       - name: Meta Redis
         id: meta_redis
@@ -130,6 +178,9 @@ jobs:
         with:
           context: .
           file: docker/production/redis/Dockerfile
+          platforms: ${{ env.DOCKER_BUILD_PLATFORM }}
+          provenance: false
+          sbom: false
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta_redis.outputs.tags }}
           labels: ${{ steps.meta_redis.outputs.labels }}
