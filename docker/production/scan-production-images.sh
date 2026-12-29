@@ -7,7 +7,6 @@ set -euo pipefail
 
 TAG="${NEXSHAPE_IMAGE_TAG:-local}"
 REPORT_ROOT="${NEXSHAPE_SCAN_REPORT_DIR:-/root/nexshape-security/${TAG}}"
-mkdir -p "$REPORT_ROOT"
 
 PHP_IMAGE="${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${TAG}}"
 WEB_IMAGE="${NEXSHAPE_WEB_IMAGE:-nexshape-production-web:${TAG}}"
@@ -21,6 +20,8 @@ TRIVY_REF="${NEXSHAPE_TRIVY_IMAGE:-aquasec/trivy:0.77.0@sha256:6c905f47039ccead7
 
 GRYPE_FAIL_ON="${NEXSHAPE_GRYPE_FAIL_ON:-high}"
 TRIVY_SEVERITY="${NEXSHAPE_TRIVY_SEVERITY:-HIGH,CRITICAL}"
+# Trivy policy reproval exit code (distinct from operational failures).
+TRIVY_POLICY_EXIT_CODE="${NEXSHAPE_TRIVY_POLICY_EXIT_CODE:-10}"
 # auto | host | docker
 SCANNER_BACKEND="${NEXSHAPE_SCANNER_BACKEND:-auto}"
 
@@ -70,13 +71,6 @@ resolve_backend() {
     esac
 }
 
-BACKEND="$(resolve_backend)"
-log "Scanner backend: $BACKEND"
-log "Report directory: $REPORT_ROOT"
-log "Syft: $SYFT_REF"
-log "Grype: $GRYPE_REF"
-log "Trivy: $TRIVY_REF"
-
 assert_all_images_present() {
     local missing=0
     for img in "${IMAGES[@]}"; do
@@ -120,61 +114,17 @@ run_syft_sbom() {
     fi
 }
 
-run_grype_sbom() {
-    local sbom="$1" json_out="$2" table_out="$3"
-    local rc_json=0 rc_policy=0
-    if [ "$BACKEND" = host ]; then
-        grype "sbom:$sbom" -o json >"$json_out" || rc_json=$?
-        grype "sbom:$sbom" -o table >"$table_out" || true
-    else
-        docker run --rm \
-            -v "$REPORT_ROOT":"$REPORT_ROOT" \
-            "$GRYPE_REF" "sbom:$sbom" -o json >"$json_out" || rc_json=$?
-        docker run --rm \
-            -v "$REPORT_ROOT":"$REPORT_ROOT" \
-            "$GRYPE_REF" "sbom:$sbom" -o table >"$table_out" || true
+json_load_check() {
+    local path="$1"
+    if host_has python3; then
+        python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$path" >/dev/null 2>&1
+        return $?
     fi
-    if [ "$rc_json" -ne 0 ] || [ ! -s "$json_out" ]; then
-        return 1
-    fi
-    if [ "$BACKEND" = host ]; then
-        grype "sbom:$sbom" --fail-on "$GRYPE_FAIL_ON" -o table >/dev/null || rc_policy=$?
-    else
-        docker run --rm \
-            -v "$REPORT_ROOT":"$REPORT_ROOT" \
-            "$GRYPE_REF" "sbom:$sbom" --fail-on "$GRYPE_FAIL_ON" -o table >/dev/null || rc_policy=$?
-    fi
-    if [ "$rc_policy" -ne 0 ]; then
-        return 2
+    if host_has jq; then
+        jq -e . "$path" >/dev/null 2>&1
+        return $?
     fi
     return 0
-}
-
-run_trivy_image() {
-    local img="$1" json_out="$2" table_out="$3"
-    local rc=0
-    if [ "$BACKEND" = host ]; then
-        trivy image --severity "$TRIVY_SEVERITY" --format json --output "$json_out" "$img" || rc=$?
-        trivy image --severity "$TRIVY_SEVERITY" --format table --output "$table_out" "$img" || true
-    else
-        docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$REPORT_ROOT":"$REPORT_ROOT" \
-            --entrypoint trivy \
-            "$TRIVY_REF" \
-            image --severity "$TRIVY_SEVERITY" --format json --output "$json_out" "$img" || rc=$?
-        docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$REPORT_ROOT":"$REPORT_ROOT" \
-            --entrypoint trivy \
-            "$TRIVY_REF" \
-            image --severity "$TRIVY_SEVERITY" --format table --output "$table_out" "$img" || true
-    fi
-    # Trivy exits non-zero when vulnerabilities match --severity filter.
-    if [ "$rc" -ne 0 ] && [ -s "$json_out" ]; then
-        return 2
-    fi
-    return "$rc"
 }
 
 validate_sbom_json() {
@@ -187,16 +137,171 @@ validate_sbom_json() {
         echo "missing CycloneDX bomFormat"
         return 1
     fi
+    if ! json_load_check "$sbom"; then
+        echo "invalid JSON"
+        return 1
+    fi
+    return 0
+}
+
+validate_grype_json() {
+    local json="$1"
+    if [ ! -s "$json" ]; then
+        echo "empty Grype JSON"
+        return 1
+    fi
+    if ! json_load_check "$json"; then
+        echo "invalid Grype JSON"
+        return 1
+    fi
     if host_has python3; then
-        python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$sbom" >/dev/null 2>&1 || {
-            echo "invalid JSON"
-            return 1
-        }
+        python3 - "$json" <<'PY' || return 1
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path))
+if not isinstance(data, dict):
+    raise SystemExit(1)
+if "matches" not in data or not isinstance(data["matches"], list):
+    raise SystemExit(1)
+PY
     elif host_has jq; then
-        jq -e . "$sbom" >/dev/null 2>&1 || {
-            echo "invalid JSON"
-            return 1
-        }
+        jq -e 'type == "object" and (.matches | type == "array")' "$json" >/dev/null 2>&1 || return 1
+    fi
+    return 0
+}
+
+validate_trivy_json() {
+    local json="$1"
+    if [ ! -s "$json" ]; then
+        echo "empty Trivy JSON"
+        return 1
+    fi
+    if ! json_load_check "$json"; then
+        echo "invalid Trivy JSON"
+        return 1
+    fi
+    if host_has python3; then
+        python3 - "$json" <<'PY' || return 1
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path))
+if not isinstance(data, dict):
+    raise SystemExit(1)
+if "Results" not in data:
+    raise SystemExit(1)
+if data["Results"] is not None and not isinstance(data["Results"], list):
+    raise SystemExit(1)
+PY
+    elif host_has jq; then
+        jq -e 'type == "object" and (.Results | type == "array")' "$json" >/dev/null 2>&1 || return 1
+    fi
+    return 0
+}
+
+grype_json_to_table() {
+    local json="$1" table_out="$2"
+    if ! host_has python3; then
+        echo "(python3 not available — see grype.json)" >"$table_out"
+        return 0
+    fi
+    python3 - "$json" >"$table_out" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+print("NAME", "INSTALLED", "FIXED-IN", "TYPE", "VULNERABILITY", "SEVERITY")
+for m in data.get("matches", []):
+    v = m.get("vulnerability", {})
+    art = m.get("artifact", {})
+    name = art.get("name") or art.get("id") or "n/a"
+    ver = art.get("version") or "n/a"
+    fix = v.get("fix", {}).get("versions", ["n/a"])[0] if isinstance(v.get("fix"), dict) else "n/a"
+    typ = art.get("type") or "n/a"
+    vid = v.get("id") or v.get("cve") or "n/a"
+    sev = v.get("severity") or "n/a"
+    print(name, ver, fix, typ, vid, sev)
+PY
+}
+
+grype_policy_violated() {
+    local json="$1"
+    if ! host_has python3; then
+        echo "python3 required for Grype policy evaluation" >&2
+        return 1
+    fi
+    python3 - "$json" "$GRYPE_FAIL_ON" <<'PY'
+import json, sys
+path, fail_on = sys.argv[1], sys.argv[2].lower()
+rank = {"unknown": -1, "negligible": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+threshold = rank.get(fail_on, 3)
+data = json.load(open(path))
+for m in data.get("matches", []):
+    sev = (m.get("vulnerability", {}).get("severity") or "unknown").lower()
+    if rank.get(sev, -1) >= threshold:
+        raise SystemExit(0)
+raise SystemExit(1)
+PY
+}
+
+run_grype_sbom() {
+    local sbom="$1" json_out="$2" table_out="$3"
+    local rc=0
+    if [ "$BACKEND" = host ]; then
+        grype "sbom:$sbom" -o json >"$json_out" || rc=$?
+    else
+        docker run --rm \
+            -v "$REPORT_ROOT":"$REPORT_ROOT" \
+            "$GRYPE_REF" "sbom:$sbom" -o json >"$json_out" || rc=$?
+    fi
+    if [ "$rc" -ne 0 ]; then
+        return 1
+    fi
+    if ! validate_grype_json "$json_out"; then
+        return 1
+    fi
+    grype_json_to_table "$json_out" "$table_out"
+    if grype_policy_violated "$json_out"; then
+        return 2
+    fi
+    return 0
+}
+
+run_trivy_image() {
+    local img="$1" json_out="$2" table_out="$3"
+    local rc_json=0 rc_policy=0
+    if [ "$BACKEND" = host ]; then
+        trivy image --format json --output "$json_out" "$img" || rc_json=$?
+        trivy image --format table --output "$table_out" "$img" || true
+        trivy image --severity "$TRIVY_SEVERITY" --exit-code "$TRIVY_POLICY_EXIT_CODE" "$img" >/dev/null 2>&1 || rc_policy=$?
+    else
+        docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$REPORT_ROOT":"$REPORT_ROOT" \
+            --entrypoint trivy \
+            "$TRIVY_REF" \
+            image --format json --output "$json_out" "$img" || rc_json=$?
+        docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$REPORT_ROOT":"$REPORT_ROOT" \
+            --entrypoint trivy \
+            "$TRIVY_REF" \
+            image --format table --output "$table_out" "$img" || true
+        docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$REPORT_ROOT":"$REPORT_ROOT" \
+            --entrypoint trivy \
+            "$TRIVY_REF" \
+            image --severity "$TRIVY_SEVERITY" --exit-code "$TRIVY_POLICY_EXIT_CODE" "$img" >/dev/null 2>&1 || rc_policy=$?
+    fi
+    if [ "$rc_json" -ne 0 ]; then
+        return 1
+    fi
+    if ! validate_trivy_json "$json_out"; then
+        return 1
+    fi
+    if [ "$rc_policy" -eq "$TRIVY_POLICY_EXIT_CODE" ]; then
+        return 2
+    fi
+    if [ "$rc_policy" -ne 0 ]; then
+        return 1
     fi
     return 0
 }
@@ -344,13 +449,15 @@ scan_one_image() {
     trivy_txt="$dir/trivy.txt"
     cmp_out="$dir/scanner-diff.txt"
 
-    log "==> $img (id=${IMAGE_IDS[$img]})"
+    log "==> $img"
 
     if ! verify_image_exists_amd64 "$img"; then
         OP_FAIL["$img"]=1
         OPERATIONAL_EXIT=1
         return 0
     fi
+
+    log "    (id=${IMAGE_IDS[$img]})"
 
     {
         echo "image=$img"
@@ -372,7 +479,7 @@ scan_one_image() {
     fi
 
     log "    Grype (SBOM) -> $grype_json"
-  set +e
+    set +e
     grype_rc=0
     run_grype_sbom "$sbom" "$grype_json" "$grype_txt" || grype_rc=$?
     set -e
@@ -428,22 +535,53 @@ write_summary() {
     log "Summary: $summary"
 }
 
-assert_all_images_present
-record_scanner_versions
+scan_main() {
+    TAG="${NEXSHAPE_IMAGE_TAG:-local}"
+    REPORT_ROOT="${NEXSHAPE_SCAN_REPORT_DIR:-/root/nexshape-security/${TAG}}"
+    PHP_IMAGE="${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${TAG}}"
+    WEB_IMAGE="${NEXSHAPE_WEB_IMAGE:-nexshape-production-web:${TAG}}"
+    MYSQL_IMAGE="${NEXSHAPE_MYSQL_IMAGE:-nexshape-production-mysql:${TAG}}"
+    REDIS_IMAGE="${NEXSHAPE_REDIS_IMAGE:-nexshape-production-redis:${TAG}}"
+    IMAGES=("$PHP_IMAGE" "$WEB_IMAGE" "$MYSQL_IMAGE" "$REDIS_IMAGE")
 
-for img in "${IMAGES[@]}"; do
-    scan_one_image "$img"
-done
+    mkdir -p "$REPORT_ROOT"
+    OP_FAIL=()
+    VULN_FAIL=()
+    IMAGE_IDS=()
+    IMAGE_DIGESTS=()
+    GRYPE_SEVERITY_COUNTS=()
+    TRIVY_SEVERITY_COUNTS=()
+    OPERATIONAL_EXIT=0
+    VULN_EXIT=0
 
-write_summary
+    BACKEND="$(resolve_backend)"
+    log "Scanner backend: $BACKEND"
+    log "Report directory: $REPORT_ROOT"
+    log "Syft: $SYFT_REF"
+    log "Grype: $GRYPE_REF"
+    log "Trivy: $TRIVY_REF"
 
-if [ "$OPERATIONAL_EXIT" -ne 0 ]; then
-    log "FAILED: operational scanner error on one or more images (see $REPORT_ROOT)"
-    exit 1
+    assert_all_images_present
+    record_scanner_versions
+
+    for img in "${IMAGES[@]}"; do
+        scan_one_image "$img"
+    done
+
+    write_summary
+
+    if [ "$OPERATIONAL_EXIT" -ne 0 ]; then
+        log "FAILED: operational scanner error on one or more images (see $REPORT_ROOT)"
+        exit 1
+    fi
+    if [ "$VULN_EXIT" -ne 0 ]; then
+        log "FAILED: policy reproval (Grype --fail-on $GRYPE_FAIL_ON and/or Trivy $TRIVY_SEVERITY)"
+        exit 2
+    fi
+    log "OK: four images scanned; no operational failures; policy thresholds met"
+    exit 0
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    scan_main "$@"
 fi
-if [ "$VULN_EXIT" -ne 0 ]; then
-    log "FAILED: policy reproval (Grype --fail-on $GRYPE_FAIL_ON and/or Trivy $TRIVY_SEVERITY)"
-    exit 2
-fi
-log "OK: four images scanned; no operational failures; policy thresholds met"
-exit 0
