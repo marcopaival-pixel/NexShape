@@ -95,7 +95,7 @@ RUN chmod +x /tmp/install-php-extensions-alpine.sh \
     && apk add --no-cache ca-certificates mariadb-client \
     && NEXSHAPE_PURGE_PHP_BUILD_DEPS=1 /tmp/install-php-extensions-alpine.sh \
     && rm /tmp/install-php-extensions-alpine.sh \
-    && apk del --no-cache curl 2>/dev/null || true \
+    && if apk info -e curl >/dev/null 2>&1; then apk del --no-cache curl; fi \
     && rm -f /usr/bin/curl \
     && if [ -x /usr/bin/curl ]; then echo "FATAL: curl CLI must not be in php-runtime (Alpine libcurl ships /usr/bin/curl)" >&2; exit 1; fi \
     && php -r 'if (!extension_loaded("curl")) { fwrite(STDERR, "FATAL: ext-curl missing after curl CLI purge\n"); exit(1); }' \
@@ -111,7 +111,13 @@ WORKDIR /var/www/html
 
 COPY --from=vendor --chown=www-data:www-data /app /var/www/html
 
-RUN mkdir -p storage/framework/{cache,sessions,views,testing} storage/logs bootstrap/cache \
+RUN mkdir -p \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/framework/testing \
+    storage/logs \
+    bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache
 
 COPY docker/production/validate-build-arch-alpine.sh /usr/local/bin/nexshape-validate-build-arch.sh

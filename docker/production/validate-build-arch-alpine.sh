@@ -93,6 +93,22 @@ if command -v file >/dev/null 2>&1; then
             exit 1
             ;;
     esac
+else
+    # Sem pacote `file` no runtime: validar magic ELF64 little-endian (x86-64).
+    gosu_magic="$(od -An -tx1 -N4 /usr/local/bin/gosu 2>/dev/null | tr -d ' \n' || true)"
+    case "$gosu_magic" in
+        7f454c46)
+            ;;
+        *)
+            echo "FATAL: gosu missing ELF magic (expected x86-64 static binary), got: ${gosu_magic:-empty}" >&2
+            exit 1
+            ;;
+    esac
+    gosu_class="$(od -An -tx1 -j4 -N1 /usr/local/bin/gosu 2>/dev/null | tr -d ' ' || true)"
+    if [ "$gosu_class" != "02" ]; then
+        echo "FATAL: gosu ELF class ${gosu_class:-?} (expected 02 for 64-bit)" >&2
+        exit 1
+    fi
 fi
 
 for forbidden in musl-dev gcc g++ make; do
