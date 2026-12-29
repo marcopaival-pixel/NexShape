@@ -1,8 +1,8 @@
 # Decisão de liberação para produção (Coolify Strict)
 
-**Referência:** commit `112eb82914893b7efb8b3957878a3c288cd8a35c`  
-**Branch proposta:** `security/residual-vulnerability-remediation`  
-**Data da decisão:** 2026-12-29  
+**Referência produção (Debian):** commit `112eb82914893b7efb8b3957878a3c288cd8a35c`  
+**POC Alpine (experimental):** branch `security/poc-php-alpine-production` — ver [PHP_ALPINE_POC.md](./PHP_ALPINE_POC.md)  
+**Data da decisão:** 2026-12-29 (atualizado POC Alpine)  
 **Política:** Coolify **Strict** (Grype/Trivy — High e Critical bloqueiam deploy).
 
 ---
@@ -50,7 +50,19 @@ Se após análise **todos** os 7 forem FIPS-only / mismatch NEVR: MySQL deixa de
 1. **Rebuild periódico** quando Debian publicar DSA para `libxml2`, `curl`, etc. (`apt-get upgrade` já no Dockerfile).
 2. **Backlog produto:** mover `mysqldump` para sidecar ou `docker exec` no serviço MySQL → remove Perl/Kerberos do PHP (reduz matches, não elimina libcurl/libxml2).
 3. **Exceção de risco documentada** por CVE (aprovada fora do repo) — **proibido** exceção genérica no scanner.
-4. **POC Alpine / bookworm** apenas com pipeline de testes completo (Laravel, pagamentos, backup, amd64).
+4. **POC Alpine** — `Dockerfile.php-alpine` + tag `nexshape-production-php:alpine-poc` (não deployada). Build amd64 validado em dev; **Grype/Trivy na VPS pendentes**. Matriz: [PHP_ALPINE_VALIDATION.md](./PHP_ALPINE_VALIDATION.md). Comparativo: [PHP_DEBIAN_VS_ALPINE.md](./PHP_DEBIAN_VS_ALPINE.md).
+
+---
+
+## 4.1. POC Alpine — impacto na decisão (2026-12-29)
+
+| Item | Efeito no NO-GO global |
+|------|----------------------|
+| Novo Dockerfile experimental | **Nenhum** — produção continua Debian `docker/production/Dockerfile` |
+| Scanner / Compose prod | **Inalterados** |
+| Evidência de mitigação PHP | **Incompleta** até scans VPS + testes C1–C15 |
+
+**Veredito POC:** continua **NO-GO** para produção; Alpine é caminho de investigação, não liberação.
 
 ---
 
@@ -61,6 +73,7 @@ Se após análise **todos** os 7 forem FIPS-only / mismatch NEVR: MySQL deixa de
 - [ ] Coolify deploy de teste — scanner **conclui** (sem “scan could not run”)
 - [ ] Smoke HTTP/HTTPS + MySQL + Redis
 - [ ] `composer audit` limpo ou com aceite registrado (app layer)
+- [ ] (Opcional Alpine) `validate-alpine-poc.sh` + matriz [PHP_ALPINE_VALIDATION.md](./PHP_ALPINE_VALIDATION.md) — só relevante se migrar base PHP
 
 ---
 

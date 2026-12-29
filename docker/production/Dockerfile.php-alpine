@@ -1,0 +1,129 @@
+# syntax=docker/dockerfile:1
+#
+# NexShape — POC PHP-FPM Alpine (experimental; NÃO substitui docker/production/Dockerfile).
+# Build (monorepo root): docker build -f docker/production/Dockerfile.php-alpine --target php-runtime -t nexshape-production-php:alpine-poc .
+# Digests: bash docker/production/resolve-php-alpine-digests.sh (linux/amd64).
+
+ARG PHP_VERSION=8.3
+ARG NEXSHAPE_BUILD_VERSION=alpine-poc
+# Homologado 2026-12-29 (PHP 8.3.38, Alpine 3.25, linux/amd64). CLI ≠ FPM.
+ARG PHP_CLI_DIGEST=sha256:802098aa6d87e9ae8f57b66e3ef87df2d14b688c677ec8a299ce1997d41b2eae
+ARG PHP_FPM_DIGEST=sha256:1061d28805c2fb1c748a8dba4a7395c61efc1d3d9a59c95511ddecf2f4799350
+
+ARG GOSU_VERSION=1.17
+ARG GO_IMAGE=golang:1.26-bookworm
+
+FROM ${GO_IMAGE} AS gosu-builder
+ARG GOSU_VERSION
+ARG TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates git \
+    && git clone --depth 1 --branch "${GOSU_VERSION}" https://github.com/tianon/gosu.git /src/gosu \
+    && cd /src/gosu \
+    && go get github.com/moby/sys/user@v0.4.1 \
+    && go mod tidy \
+    && CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH}" go build -trimpath -ldflags="-s -w" -o /out/gosu .
+
+FROM node:20-bookworm-slim AS frontend
+ARG NEXSHAPE_BUILD_VERSION
+ENV NODE_OPTIONS="--max-old-space-size=2048"
+WORKDIR /build
+COPY backend/package.json backend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+COPY backend/resources ./resources
+COPY backend/public ./public
+COPY backend/vite.config.js backend/postcss.config.js backend/tailwind.config.js ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm run build \
+    && rm -rf node_modules
+
+FROM php:${PHP_VERSION}-cli-alpine@${PHP_CLI_DIGEST} AS vendor
+ARG NEXSHAPE_BUILD_VERSION
+WORKDIR /app
+ENV COMPOSER_ALLOW_SUPERUSER=1
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY docker/production/install-php-extensions-alpine.sh /tmp/install-php-extensions-alpine.sh
+RUN chmod +x /tmp/install-php-extensions-alpine.sh \
+    && apk add --no-cache git unzip \
+    && /tmp/install-php-extensions-alpine.sh \
+    && rm /tmp/install-php-extensions-alpine.sh
+COPY backend/composer.json backend/composer.lock ./
+RUN --mount=type=cache,target=/tmp/composer-cache,sharing=locked \
+    COMPOSER_CACHE_DIR=/tmp/composer-cache composer install \
+    --no-dev \
+    --no-interaction \
+    --no-ansi \
+    --no-scripts \
+    --prefer-dist
+COPY backend ./
+COPY --from=frontend /build/public/build ./public/build
+RUN mkdir -p \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/framework/testing \
+    storage/logs \
+    bootstrap/cache
+RUN --mount=type=cache,target=/tmp/composer-cache,sharing=locked \
+    COMPOSER_CACHE_DIR=/tmp/composer-cache composer install \
+    --no-dev \
+    --no-interaction \
+    --no-ansi \
+    --prefer-dist \
+    --optimize-autoloader \
+    && rm -rf node_modules tests .phpunit.result.cache
+
+FROM php:${PHP_VERSION}-fpm-alpine@${PHP_FPM_DIGEST} AS php-runtime
+ARG NEXSHAPE_BUILD_VERSION
+
+LABEL org.opencontainers.image.title="NexShape PHP (Alpine POC)" \
+      org.opencontainers.image.description="Laravel NexShape — PHP-FPM Alpine experimental" \
+      org.opencontainers.image.version="${NEXSHAPE_BUILD_VERSION}" \
+      nexshape.hardening="alpine325-amd64-cli-fpm-digest,apk-upgrade,gosu-rebuild,php-ext-no-dev-runtime,curl-cli-removed,musl"
+
+ENV NEXSHAPE_BUILD_VERSION="${NEXSHAPE_BUILD_VERSION}"
+
+COPY --from=gosu-builder /out/gosu /usr/local/bin/gosu
+RUN chmod 0755 /usr/local/bin/gosu
+
+COPY docker/production/install-php-extensions-alpine.sh /tmp/install-php-extensions-alpine.sh
+RUN chmod +x /tmp/install-php-extensions-alpine.sh \
+    && apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates mariadb-client \
+    && NEXSHAPE_PURGE_PHP_BUILD_DEPS=1 /tmp/install-php-extensions-alpine.sh \
+    && rm /tmp/install-php-extensions-alpine.sh \
+    && apk del --no-cache curl 2>/dev/null || true \
+    && rm -f /usr/bin/curl \
+    && if [ -x /usr/bin/curl ]; then echo "FATAL: curl CLI must not be in php-runtime (Alpine libcurl ships /usr/bin/curl)" >&2; exit 1; fi \
+    && php -r 'if (!extension_loaded("curl")) { fwrite(STDERR, "FATAL: ext-curl missing after curl CLI purge\n"); exit(1); }' \
+    && php -r '$v=curl_version(); if (!is_array($v) || empty($v["version"])) { fwrite(STDERR, "FATAL: libcurl unavailable\n"); exit(1); }' \
+    && rm -rf /var/cache/apk/* /tmp/* /var/tmp/*
+
+COPY docker/production/php/conf.d/ /usr/local/etc/php/conf.d/
+COPY docker/production/php/php-fpm.d/zz-docker.conf /usr/local/etc/php-fpm.d/zz-docker.conf
+COPY docker/production/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+WORKDIR /var/www/html
+
+COPY --from=vendor --chown=www-data:www-data /app /var/www/html
+
+RUN mkdir -p storage/framework/{cache,sessions,views,testing} storage/logs bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+COPY docker/production/validate-build-arch-alpine.sh /usr/local/bin/nexshape-validate-build-arch.sh
+RUN chmod +x /usr/local/bin/nexshape-validate-build-arch.sh \
+    && apk add --no-cache file \
+    && nexshape-validate-build-arch.sh \
+    && apk del --no-cache file \
+    && rm -rf /var/cache/apk/*
+
+USER root
+
+EXPOSE 9000
+
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["php-fpm", "-F"]
