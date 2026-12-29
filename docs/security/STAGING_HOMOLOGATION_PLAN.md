@@ -29,7 +29,7 @@
 
 **Proibido:** deploy Coolify prod, `migrate` em BD prod, prune global, alterar `compose.production.yaml`, backups prod, `APP_KEY` prod, `docker system prune` no rollback.
 
-**Guards:** `docker/staging/staging-ops.sh` / `staging-guards.sh` rejeitam `CHANGE_ME`, `APP_KEY` inválida, `DB_DATABASE` ≠ `nexshape_staging`, variáveis críticas exportadas no shell, SSO/Finance Hub ativos, e config Compose que referencia produção.
+**Guards:** `docker/staging/staging-ops.sh` / `staging-guards.sh` rejeitam `CHANGE_ME`, `APP_KEY` inválida (Base64 → 32 bytes), `DB_DATABASE` ≠ `nexshape_staging`, variáveis críticas exportadas no shell, SSO/Finance Hub ativos, bypass de mock (`NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD` sem `ALLOW`), e config Compose fora da allowlist estrutural (projeto, imagens, volumes, rede, portas `127.0.0.1`, sem socket/bind de produção).
 
 ---
 
@@ -38,7 +38,9 @@
 | Arquivo | Função |
 |---------|--------|
 | `docker/compose.staging.yaml` | Stack completa (web, php, queue, scheduler, reverb, mysql, redis) |
-| `docker/env.staging.example` | Modelo de variáveis — copiar para `docker/.env.staging` |
+| `docker/env.staging.example` | Modelo de variáveis — base para `generate-env --write` |
+| `docker/staging/validate-compose-config.py` | Validação estrutural do `docker compose config --format json` |
+| `docker/staging/fixtures/compose-effective-valid.json` | Fixture de config efetiva (testes / referência) |
 | `docker/staging/staging-ops.sh` | `init` / `validate` / `validate-config` / `generate-env` / `rollback` |
 | `docker/staging/staging-guards.sh` | Isolamento e validação de credenciais (sourced) |
 | `docker/staging/test-staging-ops.sh` | Testes locais dos guards |
@@ -55,10 +57,8 @@ Na VPS (raiz do monorepo):
 # Opção A — imprimir valores para colar manualmente
 bash docker/staging/staging-ops.sh generate-env
 
-# Opção B — criar docker/.env.staging a partir do example (somente se ainda não existir)
-cp docker/env.staging.example docker/.env.staging
+# Opção B — criar docker/.env.staging a partir do example (somente se ainda não existir; umask 077 + mode 600)
 bash docker/staging/staging-ops.sh generate-env --write   # falha se o ficheiro já existir
-chmod 600 docker/.env.staging
 ```
 
 Completar no editor: tags de imagem (já no example), `REVERB_APP_KEY` alinhada ao bundle Vite da imagem `nexshape-production-web:7218ea4`:

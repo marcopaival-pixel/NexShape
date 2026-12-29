@@ -6,6 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OPS="${ROOT}/docker/staging/staging-ops.sh"
 GUARDS="${ROOT}/docker/staging/staging-guards.sh"
+FIXTURE_JSON="${ROOT}/docker/staging/fixtures/compose-effective-valid.json"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -18,7 +19,7 @@ write_valid_env() {
     local dest="$1"
     cp "${ROOT}/docker/env.staging.example" "$dest"
     sed -i.bak \
-        -e 's|^APP_KEY=.*|APP_KEY=base64:dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGs=|' \
+        -e 's|^APP_KEY=.*|APP_KEY=base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=|' \
         -e 's|^DB_PASSWORD=.*|DB_PASSWORD=unit_test_db_secret_32chars_xx|' \
         -e 's|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=unit_test_root_secret_32c_xx|' \
         -e 's|^REDIS_PASSWORD=.*|REDIS_PASSWORD=unit_test_redis_secret_32c_xx|' \
@@ -29,14 +30,12 @@ write_valid_env() {
     chmod 600 "$dest" 2>/dev/null || true
 }
 
-MOCK_CONFIG='name: nexshape-staging-1
-volumes:
-  nexshape-staging-1-mysql:
-    name: nexshape-staging-1-mysql'
+MOCK_COMPOSE_CONFIG_CMD="cat \"${FIXTURE_JSON}\""
 
 run_guards() {
     ENV_FILE="$1" CANONICAL_ENV="$1" COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" PROJECT_NAME=nexshape-staging-1 \
-        NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="printf '%s\n' \"$MOCK_CONFIG\"" \
+        NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 \
+        NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
         bash -c "source '$GUARDS'; require_staging_guards"
 }
 
@@ -56,6 +55,10 @@ expect_fail() {
 
 ENV_OK="${TMP}/.env.staging"
 write_valid_env "$ENV_OK"
+
+echo "==> validate-compose-config.py (fixture VPS)"
+python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_JSON"
+echo OK fixture
 
 echo "==> guards válidos"
 run_guards "$ENV_OK"
@@ -77,8 +80,14 @@ ENV_CANON="${TMP}/canonical.env"
 write_valid_env "$ENV_CANON"
 expect_fail "NEXSHAPE_STAGING_ENV_FILE não canónico" \
     env ENV_FILE="$ENV_CANON" CANONICAL_ENV="${ROOT}/docker/.env.staging" COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" PROJECT_NAME=nexshape-staging-1 \
-        NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="printf '%s\n' '$MOCK_CONFIG'" \
+        NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 \
+        NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
         bash -c "source '$GUARDS'; ENV_FILE='$ENV_CANON'; CANONICAL_ENV='${ROOT}/docker/.env.staging'; require_staging_guards"
+
+expect_fail "mock compose sem ALLOW" \
+    env ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" PROJECT_NAME=nexshape-staging-1 \
+        NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
+        bash -c "source '$GUARDS'; require_staging_guards"
 
 echo "==> generate-env (stdout)"
 out="$(bash "$OPS" generate-env)"
