@@ -48,11 +48,20 @@ mysql_app_probe() {
 }
 
 users_table_count() {
-    local user pass db
+    local user pass db out
     user="$(env_var_from_file DB_USERNAME)"
     pass="$(env_var_from_file DB_PASSWORD)"
     db="$(env_var_from_file DB_DATABASE)"
-    "${COMPOSE[@]}" exec -T mysql mysql -h 127.0.0.1 -u"$user" -p"$pass" -Nse "SELECT COUNT(*) FROM users" "$db" 2>/dev/null || echo "0"
+    out="$("${COMPOSE[@]}" exec -T mysql mysql -h 127.0.0.1 -u"$user" -p"$pass" -Nse \
+        "SELECT IF(
+            EXISTS(
+                SELECT 1 FROM information_schema.tables
+                WHERE table_schema = '${db}' AND table_name = 'users'
+            ),
+            (SELECT COUNT(*) FROM \`${db}\`.users),
+            0
+        )" 2>/dev/null)" || out="0"
+    printf '%s' "${out:-0}"
 }
 
 cmd_init() {
@@ -152,11 +161,14 @@ cmd_validate() {
     local oc_fpm
     oc_fpm="$("${COMPOSE[@]}" exec -T php sh -c 'php-fpm -i 2>/dev/null' | grep -E '^opcache\.enable ' | awk '{print $3}' || true)"
     echo "opcache.enable (php-fpm -i)=$oc_fpm" >>"$report"
-    if [ "$oc_fpm" = "1" ]; then
-        pass "opcache FPM enabled"
-    else
-        fail "opcache FPM enabled (got: ${oc_fpm:-<empty>})"
-    fi
+    case "${oc_fpm,,}" in
+        1|on|yes|true)
+            pass "opcache FPM enabled"
+            ;;
+        *)
+            fail "opcache FPM enabled (got: ${oc_fpm:-<empty>})"
+            ;;
+    esac
 
     log_section "php-fpm -t"
     if "${COMPOSE[@]}" exec -T php php-fpm -t >>"$report" 2>&1; then
