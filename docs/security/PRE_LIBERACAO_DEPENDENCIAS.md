@@ -10,7 +10,8 @@ Comando: `composer audit --format=json`
 | Ciclo | Advisories | Pacotes afetados |
 |-------|------------|------------------|
 | Antes (11.51.0) | 190 | 30 |
-| **Após update 11.57.2** | **44** | **6** |
+| Após update 11.57.2 | 44 | 6 |
+| **Fase 2 — Laravel 12.78 + openai 0.22** | **0** | **0** (`composer audit --no-dev`, local 2026-12-29) |
 
 Pacotes ainda com critical/high (amostra): `laravel/framework` (DoS sem backport 11.x), `laravel/reverb` (&lt;1.14 — requer Laravel 12), transitivos dev-only `symfony/yaml` (fora do `--no-dev`).
 

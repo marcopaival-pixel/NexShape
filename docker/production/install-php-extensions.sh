@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# Extensões PHP alinhadas ao composer.lock / Laravel 11 (build vendor + runtime FPM).
+# Extensões PHP alinhadas ao composer.lock / Laravel 12 (build vendor + runtime FPM).
 # $PHPIZE_DEPS: necessário para pecl redis após docker-php-ext-install limpar build deps.
 
 BUILD_PKGS="
@@ -14,16 +14,28 @@ BUILD_PKGS="
     libicu-dev
 "
 
-# Bibliotecas de runtime exigidas pelas extensões após remoção dos pacotes -dev.
+# Bibliotecas de runtime exigidas pelas extensões após remoção dos pacotes -dev (varia bookworm vs trixie).
+. /etc/os-release 2>/dev/null || VERSION_CODENAME=bookworm
+case "${VERSION_CODENAME:-bookworm}" in
+    trixie)
+        ICU_RUNTIME=libicu76
+        ZIP_RUNTIME=libzip5
+        ;;
+    bookworm|*)
+        ICU_RUNTIME=libicu72
+        ZIP_RUNTIME=libzip4
+        ;;
+esac
+
 RUNTIME_PKGS="
     libcurl4
     libpng16-16
     libjpeg62-turbo
     libfreetype6
-    libzip4
+    ${ZIP_RUNTIME}
     libxml2
     libonig5
-    libicu72
+    ${ICU_RUNTIME}
 "
 
 apt-get update
