@@ -22,6 +22,8 @@ GRYPE_FAIL_ON="${NEXSHAPE_GRYPE_FAIL_ON:-high}"
 TRIVY_SEVERITY="${NEXSHAPE_TRIVY_SEVERITY:-HIGH,CRITICAL}"
 # Trivy policy reproval exit code (distinct from operational failures).
 TRIVY_POLICY_EXIT_CODE="${NEXSHAPE_TRIVY_POLICY_EXIT_CODE:-10}"
+# Trivy DB cache (host: TRIVY_CACHE_DIR; docker: bind-mount). Updated once per run unless skipped.
+NEXSHAPE_TRIVY_SKIP_DB_UPDATE="${NEXSHAPE_TRIVY_SKIP_DB_UPDATE:-0}"
 # auto | host | docker
 SCANNER_BACKEND="${NEXSHAPE_SCANNER_BACKEND:-auto}"
 
@@ -41,8 +43,55 @@ declare -A TRIVY_SEVERITY_COUNTS=()
 
 OPERATIONAL_EXIT=0
 VULN_EXIT=0
+OPERATIONAL_FAILURE_COUNT=0
+VULN_POLICY_FAILURE_COUNT=0
 
 log() { printf '%s\n' "$*"; }
+
+record_operational_failure() {
+    local img="${1:-}"
+    OPERATIONAL_EXIT=1
+    OPERATIONAL_FAILURE_COUNT=$((OPERATIONAL_FAILURE_COUNT + 1))
+    if [ -n "$img" ]; then
+        OP_FAIL["$img"]=1
+    fi
+}
+
+record_vulnerability_policy_failure() {
+    local key="$1"
+    VULN_FAIL["$key"]=1
+    VULN_EXIT=1
+    VULN_POLICY_FAILURE_COUNT=$((VULN_POLICY_FAILURE_COUNT + 1))
+}
+
+trivy_cache_dir() {
+    if [ -n "${NEXSHAPE_TRIVY_CACHE_DIR:-}" ]; then
+        echo "$NEXSHAPE_TRIVY_CACHE_DIR"
+    else
+        echo "${REPORT_ROOT}/.trivy-cache"
+    fi
+}
+
+ensure_trivy_vulnerability_db() {
+    local cache
+    cache="$(trivy_cache_dir)"
+    mkdir -p "$cache"
+    log "Trivy vulnerability DB cache: $cache"
+    if [ "$NEXSHAPE_TRIVY_SKIP_DB_UPDATE" = "1" ]; then
+        log "Skipping Trivy DB download (NEXSHAPE_TRIVY_SKIP_DB_UPDATE=1)"
+        return 0
+    fi
+    log "Updating Trivy vulnerability DB (single download for this run)..."
+    if [ "$BACKEND" = host ]; then
+        TRIVY_CACHE_DIR="$cache" trivy image --download-db-only
+    else
+        docker run --rm \
+            -v "$cache":/root/.cache/trivy \
+            --entrypoint trivy \
+            "$TRIVY_REF" \
+            image --download-db-only
+    fi
+}
 slugify() { echo "$1" | tr '/:@' '____'; }
 
 host_has() { command -v "$1" >/dev/null 2>&1; }
@@ -213,7 +262,12 @@ for m in data.get("matches", []):
     art = m.get("artifact", {})
     name = art.get("name") or art.get("id") or "n/a"
     ver = art.get("version") or "n/a"
-    fix = v.get("fix", {}).get("versions", ["n/a"])[0] if isinstance(v.get("fix"), dict) else "n/a"
+    fix_obj = v.get("fix")
+    if isinstance(fix_obj, dict):
+        versions = fix_obj.get("versions") or []
+        fix = versions[0] if versions else "n/a"
+    else:
+        fix = "n/a"
     typ = art.get("type") or "n/a"
     vid = v.get("id") or v.get("cve") or "n/a"
     sev = v.get("severity") or "n/a"
@@ -257,7 +311,10 @@ run_grype_sbom() {
     if ! validate_grype_json "$json_out"; then
         return 1
     fi
-    grype_json_to_table "$json_out" "$table_out"
+    if ! grype_json_to_table "$json_out" "$table_out"; then
+        echo "grype table conversion failed for $json_out" >&2
+        return 1
+    fi
     if grype_policy_violated "$json_out"; then
         return 2
     fi
@@ -267,29 +324,35 @@ run_grype_sbom() {
 run_trivy_image() {
     local img="$1" json_out="$2" table_out="$3"
     local rc_json=0 rc_policy=0
+    local cache
+    cache="$(trivy_cache_dir)"
+    mkdir -p "$cache"
     if [ "$BACKEND" = host ]; then
-        trivy image --format json --output "$json_out" "$img" || rc_json=$?
-        trivy image --format table --output "$table_out" "$img" || true
-        trivy image --severity "$TRIVY_SEVERITY" --exit-code "$TRIVY_POLICY_EXIT_CODE" "$img" >/dev/null 2>&1 || rc_policy=$?
+        TRIVY_CACHE_DIR="$cache" trivy image --skip-db-update --format json --output "$json_out" "$img" || rc_json=$?
+        TRIVY_CACHE_DIR="$cache" trivy image --skip-db-update --format table --output "$table_out" "$img" || true
+        TRIVY_CACHE_DIR="$cache" trivy image --skip-db-update --severity "$TRIVY_SEVERITY" --exit-code "$TRIVY_POLICY_EXIT_CODE" "$img" >/dev/null 2>&1 || rc_policy=$?
     else
         docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$REPORT_ROOT":"$REPORT_ROOT" \
+            -v "$cache":/root/.cache/trivy \
             --entrypoint trivy \
             "$TRIVY_REF" \
-            image --format json --output "$json_out" "$img" || rc_json=$?
+            image --skip-db-update --format json --output "$json_out" "$img" || rc_json=$?
         docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$REPORT_ROOT":"$REPORT_ROOT" \
+            -v "$cache":/root/.cache/trivy \
             --entrypoint trivy \
             "$TRIVY_REF" \
-            image --format table --output "$table_out" "$img" || true
+            image --skip-db-update --format table --output "$table_out" "$img" || true
         docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$REPORT_ROOT":"$REPORT_ROOT" \
+            -v "$cache":/root/.cache/trivy \
             --entrypoint trivy \
             "$TRIVY_REF" \
-            image --severity "$TRIVY_SEVERITY" --exit-code "$TRIVY_POLICY_EXIT_CODE" "$img" >/dev/null 2>&1 || rc_policy=$?
+            image --skip-db-update --severity "$TRIVY_SEVERITY" --exit-code "$TRIVY_POLICY_EXIT_CODE" "$img" >/dev/null 2>&1 || rc_policy=$?
     fi
     if [ "$rc_json" -ne 0 ]; then
         return 1
@@ -452,8 +515,7 @@ scan_one_image() {
     log "==> $img"
 
     if ! verify_image_exists_amd64 "$img"; then
-        OP_FAIL["$img"]=1
-        OPERATIONAL_EXIT=1
+        record_operational_failure "$img"
         return 0
     fi
 
@@ -468,13 +530,11 @@ scan_one_image() {
 
     log "    Syft SBOM -> $sbom"
     if ! run_syft_sbom "$img" "$sbom"; then
-        OP_FAIL["$img"]=1
-        OPERATIONAL_EXIT=1
+        record_operational_failure "$img"
         return 0
     fi
     if ! validate_sbom_json "$sbom"; then
-        OP_FAIL["$img"]=1
-        OPERATIONAL_EXIT=1
+        record_operational_failure "$img"
         return 0
     fi
 
@@ -484,13 +544,11 @@ scan_one_image() {
     run_grype_sbom "$sbom" "$grype_json" "$grype_txt" || grype_rc=$?
     set -e
     if [ "$grype_rc" -eq 1 ]; then
-        OP_FAIL["$img"]=1
-        OPERATIONAL_EXIT=1
+        record_operational_failure "$img"
         return 0
     fi
     if [ "$grype_rc" -eq 2 ]; then
-        VULN_FAIL["${img}::grype"]=1
-        VULN_EXIT=1
+        record_vulnerability_policy_failure "${img}::grype"
     fi
     GRYPE_SEVERITY_COUNTS["$img"]="$(count_grype_severities "$grype_json" | tr '\n' ' ')"
 
@@ -500,13 +558,11 @@ scan_one_image() {
     run_trivy_image "$img" "$trivy_json" "$trivy_txt" || trivy_rc=$?
     set -e
     if [ "$trivy_rc" -eq 1 ]; then
-        OP_FAIL["$img"]=1
-        OPERATIONAL_EXIT=1
+        record_operational_failure "$img"
         return 0
     fi
     if [ "$trivy_rc" -eq 2 ]; then
-        VULN_FAIL["${img}::trivy"]=1
-        VULN_EXIT=1
+        record_vulnerability_policy_failure "${img}::trivy"
     fi
     TRIVY_SEVERITY_COUNTS["$img"]="$(count_trivy_severities "$trivy_json" | tr '\n' ' ')"
 
@@ -519,7 +575,11 @@ write_summary() {
     {
         echo "NexShape production image scan summary"
         echo "tag=$TAG backend=$BACKEND"
-        echo "operational_failures=$OPERATIONAL_EXIT vulnerability_failures=$VULN_EXIT"
+        echo "operational_scan_failed=$([ "$OPERATIONAL_EXIT" -ne 0 ] && echo yes || echo no)"
+        echo "operational_failure_events=$OPERATIONAL_FAILURE_COUNT"
+        echo "vulnerability_policy_failed=$([ "$VULN_EXIT" -ne 0 ] && echo yes || echo no)"
+        echo "vulnerability_policy_failures=$VULN_POLICY_FAILURE_COUNT"
+        echo "trivy_cache_dir=$(trivy_cache_dir)"
         echo ""
         for img in "${IMAGES[@]}"; do
             echo "[$img]"
@@ -553,6 +613,8 @@ scan_main() {
     TRIVY_SEVERITY_COUNTS=()
     OPERATIONAL_EXIT=0
     VULN_EXIT=0
+    OPERATIONAL_FAILURE_COUNT=0
+    VULN_POLICY_FAILURE_COUNT=0
 
     BACKEND="$(resolve_backend)"
     log "Scanner backend: $BACKEND"
@@ -563,6 +625,10 @@ scan_main() {
 
     assert_all_images_present
     record_scanner_versions
+    if ! ensure_trivy_vulnerability_db; then
+        log "FATAL: Trivy vulnerability DB download failed"
+        exit 1
+    fi
 
     for img in "${IMAGES[@]}"; do
         scan_one_image "$img"

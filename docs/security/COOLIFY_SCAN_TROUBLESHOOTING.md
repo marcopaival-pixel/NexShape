@@ -37,6 +37,16 @@ Isto é distinto de **«Deploy blocked»** por CVE acima do limiar (nesse caso o
    # Relatórios completos (sem truncar):
    ls -la /root/nexshape-security/<tag>/
    cat /root/nexshape-security/<tag>/summary.txt
+   # Campos úteis no summary (2026-12-29+):
+   #   vulnerability_policy_failures=N   (contagem Grype/Trivy reprovados)
+   #   operational_failure_events=N      (SBOM, parse, tabela Grype, Trivy op)
+   #   trivy_cache_dir=...               (cache DB — um download por execução)
+   ```
+   Cache Trivy opcional persistente entre tags:
+   ```bash
+   export NEXSHAPE_TRIVY_CACHE_DIR=/var/cache/nexshape/trivy
+   # Só reutilizar DB sem redownload (CI rápido) se apropriado:
+   # export NEXSHAPE_TRIVY_SKIP_DB_UPDATE=1
    ```
 5. **Classificar a falha** (não misturar categorias):
 
@@ -58,11 +68,23 @@ Isto é distinto de **«Deploy blocked»** por CVE acima do limiar (nesse caso o
 8. Atualizar Coolify para último patch **4.7.x** se changelog mencionar security scanner fix.
 9. Alternativa operacional: publicar imagens via GHCR (workflow `docker-production.yml`) e `NEXSHAPE_PULL_POLICY=always` + tags imutáveis — o scan às vezes estabiliza com pull em vez de build paralelo.
 
+## Bugs corrigidos no `scan-production-images.sh` (2026-12-29)
+
+| Sintoma | Causa | Correção |
+|---------|--------|----------|
+| `IndexError: list index out of range` ao processar **Redis** (ou qualquer imagem) | `grype_json_to_table` assumia `fix.versions[0]` sempre presente | `fix.versions` vazio → `n/a` |
+| `vulnerability_failures=1` com **duas** imagens reprovadas | Campo era booleano `VULN_EXIT` | `vulnerability_policy_failures` conta reprovações |
+| Falha na geração `grype.txt` podia abortar o run sem classificação operacional | Python sem tratamento no caller | Retorno 1 → `operational_failure_events++` |
+| Trivy baixava DB várias vezes (4 imagens × 3 invocações) | Sem cache compartilhado | `ensure_trivy_vulnerability_db` + `--skip-db-update` + mount cache |
+
+Testes: `bash docker/production/test-phase3-scripts.sh` (inclui cenários acima).
+
 ## Status investigação «scan could not run»
 
 | Etapa | Estado |
 |-------|--------|
 | Script VPS alinhado (SBOM integral, 4 imagens, sem `\|\| true`) | **Implementado** no repositório |
+| Bugs de relatório / contadores / cache Trivy | **Corrigido** — ver tabela acima |
 | Reprodução no painel Coolify com log completo | **Pendente** — necessário deploy de teste |
 | Declarar problema resolvido | **Não** — aguarda teste real Coolify |
 
