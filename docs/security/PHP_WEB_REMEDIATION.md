@@ -1,7 +1,7 @@
 # Remediação PHP / Web (Nginx) — política Strict (Coolify)
 
-**Data:** 2026-12-29  
-**Commit base analisado:** `fcbd51f` (MySQL/Redis endurecidos); alterações PHP/Web neste ciclo.
+**Data:** 2026-12-29 (atualizado fase 2 — ver [PRODUCTION_HARDENING_PHASE2.md](./PRODUCTION_HARDENING_PHASE2.md))  
+**Commit base analisado:** `c197221` / fase 1; fase 2: trixie, remoção cURL Nginx, Laravel 12.
 
 ## Situação inicial (scanner Grype na VPS)
 

@@ -16,6 +16,7 @@ Isto é distinto de **«Deploy blocked»** por CVE acima do limiar (nesse caso o
 3. **Registry / digest** — tag `:local` ou imagem intermediária ausente no host do scanner.
 4. **Versão Coolify / motor Trivy-Grype** divergente do CLI manual (bug conhecido em alguns 4.7.x quando SBOM &gt; limite).
 5. **Permissões Docker** do usuário `coolify` ao acessar imagens recém-buildadas.
+6. **Docker 29 + Compose 5.8** — imagens com attestations/manifest lists do BuildKit: o job integrado pode falhar ao resolver a tag enquanto `grype nexshape-production-php:<tag>` no host funciona. Mitigação: push GHCR + pull explícito antes do scan, ou tag única `linux/amd64` sem attestation no workflow (`provenance: false` no build-push-action) **somente** se o log Coolify citar erro OCI/attestation.
 
 ## Checklist VPS (sem alterar política Strict)
 
