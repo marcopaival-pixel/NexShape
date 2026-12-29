@@ -29,6 +29,8 @@ Alternativa sem Docker: [docs/DESENVOLVIMENTO_LOCAL.md](../docs/DESENVOLVIMENTO_
 | [compose.production.yaml](./compose.production.yaml) | Stack Nginx + PHP-FPM + MySQL + Redis + fila + scheduler |
 | [production/Dockerfile](./production/Dockerfile) | Build multi-stage (Node + `php:8.3-*-trixie` CLI/FPM @ digest **amd64 separados** + Composer binário) |
 | [mysql/Dockerfile.production](./mysql/Dockerfile.production) | MySQL 8.4 LTS endurecido (gosu, `microdnf update`, sem mysql-shell) — scanner Coolify Strict |
+| [production/scan-production-images.sh](./production/scan-production-images.sh) | Syft + Grype nas quatro imagens (reprodução Strict na VPS) |
+| [../docs/security/PRODUCTION_HARDENING_PHASE3.md](../docs/security/PRODUCTION_HARDENING_PHASE3.md) | Auditoria Fase 3 (cURL CLI, deps SO, MySQL/FIPS, Coolify) |
 | [production/Dockerfile](./production/Dockerfile) | PHP 8.3 FPM + Nginx stable-alpine (`linux/amd64`, digests) — `docs/security/DOCKER_AMD64_REMEDIATION.md` |
 | [../.dockerignore](../.dockerignore) | Contexto de build alinhado ao Git (exclui `vendor`, `.env`, caches `storage/`) |
 | [env.production.example](./env.production.example) | Modelo de variáveis (Coolify ou `docker/.env.production`) |

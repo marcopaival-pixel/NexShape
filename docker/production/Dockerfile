@@ -92,7 +92,7 @@ ARG NEXSHAPE_BUILD_VERSION
 LABEL org.opencontainers.image.title="NexShape PHP" \
       org.opencontainers.image.description="Laravel NexShape — PHP-FPM (produção)" \
       org.opencontainers.image.version="${NEXSHAPE_BUILD_VERSION}" \
-      nexshape.hardening="trixie-amd64-cli-fpm-digest,apt-upgrade,gosu-rebuild,php-ext-no-dev-runtime"
+      nexshape.hardening="trixie-amd64-cli-fpm-digest,apt-upgrade,gosu-rebuild,php-ext-no-dev-runtime,curl-cli-removed"
 
 ENV NEXSHAPE_BUILD_VERSION="${NEXSHAPE_BUILD_VERSION}"
 
@@ -103,9 +103,11 @@ COPY docker/production/install-php-extensions.sh /tmp/install-php-extensions.sh
 RUN chmod +x /tmp/install-php-extensions.sh \
     && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends curl ca-certificates default-mysql-client \
+    && apt-get install -y --no-install-recommends ca-certificates default-mysql-client \
     && NEXSHAPE_PURGE_PHP_BUILD_DEPS=1 /tmp/install-php-extensions.sh \
     && rm /tmp/install-php-extensions.sh \
+    && apt-get purge -y curl 2>/dev/null || true \
+    && if command -v curl >/dev/null 2>&1; then echo "FATAL: curl CLI must not be in php-runtime" >&2; exit 1; fi \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
