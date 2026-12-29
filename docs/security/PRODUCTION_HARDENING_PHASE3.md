@@ -1,7 +1,7 @@
 # NexShape — Hardening de produção (Fase 3)
 
-**Referência:** commit `7218ea4182ee7325705e67c0818b348a68ea81f9` (merge PR #4 — amd64/digests).  
-**Branch:** `security/production-hardening-phase3`.  
+**Referência:** commit `b4965b5738d18297649be86a8021dce092956485` (merge PR #5).  
+**Branch de correção:** `fix/production-hardening-phase3-validation`.  
 **Escopo:** auditoria Docker PHP/MySQL, remediação segura de superfície, documentação para política Coolify **Strict** (Hostinger VPS).
 
 Componentes **preservados** conforme homologação (sem alteração de digest/base aprovados): `linux/amd64`, PHP 8.3.38 FPM/CLI trixie, Laravel 12.78, Nginx 1.30.9 Alpine 3.24.4, Gosu 1.17 (Go 1.26), Redis endurecido (Fase 2).
@@ -103,23 +103,25 @@ openssl-fips-provider-so-3.0.7-11.0.1.el9_8.x86_64
 
 **FIPS ativo:** `/proc/sys/crypto/fips_enabled` **ausente** no container → modo FIPS do kernel **não** está ativo. Providers FIPS RPMs estão presentes como na imagem upstream; **não** instalar variantes `*_fips` por conta do Grype sem ativar FIPS e sem teste MySQL.
 
-### ELSA citados no escopo
+### ELSA citados no escopo (investigação individual)
 
-| ELSA | Pacote | Versão corrigida no boletim | Relação com imagem |
-|------|--------|------------------------------|--------------------|
-| [ELSA-2026-50075](https://linux.oracle.com/errata/ELSA-2026-50075.html) | openssl | `[10:3.5.10-1.0.1.el9_9_fips]` e `[1:3.5.1-7]` (changelog misto) | Instalado: **non-FIPS** `1:3.5.10-1.0.1.el9_9` — Grype sugere fix **FIPS** (epoch 10) |
-| [ELSA-2026-500743](https://linux.oracle.com/errata/ELSA-2026-500743.html) | openssl | `10:3.5.10-1.0.1.el9_9_fips` | Mesmo padrão FIPS vs non-FIPS |
-| [ELSA-2026-50346](https://linux.oracle.com/errata/ELSA-2026-50346.html) | gnutls | `3.8.10-4` / `10:3.8.10-4_fips` | Instalado `3.8.10-10.el9_9` — **release** OL9_9 à frente do changelog `_fips` |
-| ELSA-2026-500448 | — | Não localizado em linux.oracle.com | Tratar como possível typo de ID; usar JSON export Coolify como fonte |
+Validação feita contra páginas Oracle (2026-12-29). **Não** instalar variantes FIPS só porque o Grype lista `fixed_in` com epoch `10`.
 
-**Grype** (`nexshape-mysql:phase3-test`): **7 High**, **16 Medium** (23 matches). High concentrados em `openssl` / `openssl-libs` (3+3) com `fixed_in` apontando para builds **FIPS** — classificar como **falso positivo de variant** somente com evidência:
+| ELSA | Pacote | Evidência no boletim | Imagem NexShape (`microdnf update` + digest homologado) |
+|------|--------|----------------------|--------------------------------------------------------|
+| [ELSA-2026-50075](https://linux.oracle.com/errata/ELSA-2026-50075.html) | openssl | Changelog misto: entrada `[3.5.1-7.0.1_fips]` (epoch **10**, sufixo Release `_fips`) e entrada `[1:3.5.1-7]` **non-FIPS** para mesma onda de CVEs | RPM instalado: **`openssl-1:3.5.10-1.0.1.el9_9.x86_64`** (epoch 1, **sem** `_fips`) — corresponde ao canal non-FIPS, não ao epoch 10 |
+| [ELSA-2026-500743](https://linux.oracle.com/errata/ELSA-2026-500743.html) | openssl | Mesmo padrão FIPS `10:…_fips` vs non-FIPS `1:…` | Idem — comparar NEVR do `rpm -q openssl` na imagem taggeada após rebuild |
+| [ELSA-2026-50346](https://linux.oracle.com/errata/ELSA-2026-50346.html) | gnutls | Referências `3.8.10-4` e variantes `_fips` | Instalado típico pós-update: **`3.8.10-10.el9_9`** — release OL9_9; não fazer downgrade para `-4` nem instalar `_fips` sem FIPS ativo |
+| ELSA-2026-500448 | — | **Não** publicado em linux.oracle.com (404 / busca vazia) | Tratar ID como **não verificável** até export Coolify ou errata Oracle; **não** criar exceção genérica no scanner |
 
-1. RPM instalado ≠ epoch/release FIPS do advisory.  
-2. `microdnf update` já aplicado.  
-3. FIPS não ativo — advisory FIPS não é o canal de correção do binário em uso.  
-4. Revalidar com Trivy/Grype na VPS após próximo refresh da base `mysql:8.4@digest`.
+**Critérios (todos obrigatórios para concluir “não aplicável” a um achado FIPS-only):**
 
-**Não fazer:** downgrade, instalar `*_fips` indiscriminado, remover `openssl-fips-provider*` sem análise de dependências upstream.
+1. `rpm -q` na imagem: epoch/release/arquitetura **≠** linha `_fips` do boletim.  
+2. `/proc/sys/crypto/fips_enabled` ausente ou `0` (container padrão).  
+3. `microdnf update` já executado no Dockerfile.production.  
+4. Trivy **e** Grype reexecutados com `scan-production-images.sh` — divergência documentada em `scanner-diff.txt`, **sem** descartar CVE só porque um motor omitiu.
+
+**Não fazer:** downgrade, instalar `*_fips` indiscriminado, exceção blanket no Grype, remover `openssl-fips-provider*` sem análise upstream.
 
 Artefato: `.pr-evidence/grype-mysql-phase3.json`.
 
@@ -134,7 +136,7 @@ Guia detalhado: [`COOLIFY_SCAN_TROUBLESHOOTING.md`](./COOLIFY_SCAN_TROUBLESHOOTI
 **Alinhamentos já no repositório (Fase 2/3):**
 
 - Workflow GHCR: `provenance: false`, `sbom: false` (evita falha OCI/attestation no job integrado Docker 29 + Compose 5.8).  
-- Script VPS: [`docker/production/scan-production-images.sh`](../../docker/production/scan-production-images.sh) (Syft + Grype nas **quatro** imagens).  
+- Script VPS: [`docker/production/scan-production-images.sh`](../../docker/production/scan-production-images.sh) — SBOM CycloneDX integral, Grype no SBOM, Trivy na imagem, relatórios em `/root/nexshape-security/<tag>/`, digests fixados Syft/Grype/Trivy, sem `head`/`tail` nos artefatos salvos.  
 - Política **Strict** mantida — sem desativar scanner.
 
 **Critério de sucesso:** log Coolify mostra scan **terminado** (pass ou fail explícito por CVE), não erro de execução.
@@ -146,10 +148,11 @@ Guia detalhado: [`COOLIFY_SCAN_TROUBLESHOOTING.md`](./COOLIFY_SCAN_TROUBLESHOOTI
 | Arquivo | Mudança |
 |---------|---------|
 | `docker/production/Dockerfile` | Remove pacote `curl`; gate anti-CLI |
-| `docker/production/install-php-extensions.sh` | Purga `libc6-dev`, `linux-libc-dev`, … após PECL |
-| `docker/production/validate-build-arch.sh` | Gates `curl` CLI / `ext-curl` / sem `-dev` |
-| `docker/production/validate-production-php-image.sh` | Valida ausência de CLI `curl` |
-| `docker/production/scan-production-images.sh` | Reprodução scan 4 imagens |
+| `docker/production/install-php-extensions.sh` | Purga condicional (`dpkg-query`), validação `ldd` + `ext-curl`, sem `2>/dev/null \|\| true` em `apt-get purge` |
+| `docker/production/validate-build-arch.sh` | Fail-fast: `php-fpm -t`, Laravel, mysql client, `ldd`, `dpkg-query` para `-dev` |
+| `docker/production/validate-production-php-image.sh` | Host amd64 + script embutido + `artisan --version` (sem mascarar falhas) |
+| `docker/production/scan-production-images.sh` | Syft SBOM JSON + Grype + Trivy + diff scanners + resumo |
+| `docker/production/test-phase3-scripts.sh` | `bash -n`, ShellCheck opcional, mocks operacionais |
 
 ---
 

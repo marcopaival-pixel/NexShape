@@ -4,25 +4,27 @@ set -euo pipefail
 
 IMAGE="${1:?image ref required}"
 
+fail() {
+    echo "FATAL: $*" >&2
+    exit 1
+}
+
 PLATFORM="$(docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}}')"
 if [ "$PLATFORM" != "linux/amd64" ]; then
-    echo "FATAL: image platform is $PLATFORM, expected linux/amd64" >&2
-    exit 1
+    fail "image platform is $PLATFORM, expected linux/amd64"
 fi
 
-docker run --rm --platform linux/amd64 --entrypoint /bin/sh "$IMAGE" -c '
-    set -eu
-    test "$(dpkg --print-architecture)" = amd64
-    php -r "exit(PHP_INT_SIZE === 8 ? 0 : 1);"
-    command -v php-fpm >/dev/null
-    if command -v curl >/dev/null 2>&1; then
-        echo "FATAL: curl CLI present in image" >&2
-        exit 1
-    fi
-    php -r "exit(extension_loaded(\"curl\") ? 0 : 1);"
-    php -r "echo \"laravel:\".(file_exists(\"vendor/laravel/framework/src/Illuminate/Foundation/Application.php\")?\"present\":\"missing\").PHP_EOL;"
-'
+IMAGE_ID="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
+IMAGE_DIGEST="$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)"
+echo "Inspect: $IMAGE id=$IMAGE_ID digest=${IMAGE_DIGEST:-<local-only>}"
 
-docker run --rm --platform linux/amd64 --entrypoint php "$IMAGE" artisan --version 2>/dev/null || true
+# In-image gate (same script baked into php-runtime).
+if ! docker run --rm --platform linux/amd64 --entrypoint /usr/local/bin/nexshape-validate-build-arch.sh "$IMAGE"; then
+    fail "nexshape-validate-build-arch.sh failed inside $IMAGE"
+fi
 
-echo "OK: $IMAGE validated as linux/amd64"
+if ! docker run --rm --platform linux/amd64 --entrypoint php "$IMAGE" artisan --version; then
+    fail "php artisan --version failed — Laravel CLI not functional"
+fi
+
+echo "OK: $IMAGE validated as linux/amd64 (host + in-image gates)"
