@@ -44,7 +44,7 @@ CVEs cURL citados no escopo mapeiam ao pacote Alpine `curl` 8.23.0-r0; após rem
 
 ### PHP (`php-runtime` + estágio `vendor`)
 
-1. `PHP_DISTRO=trixie`, digest `sha256:4292250d19a88cf2cd310535a9c2cb92f533a9c64d9640e84841850ed173bdbf` (PHP **8.3.38**).
+1. `PHP_DISTRO=trixie`, digests **amd64 separados** CLI/FPM — ver [DOCKER_AMD64_REMEDIATION.md](./DOCKER_AMD64_REMEDIATION.md) (correção pós-`1feb6f1`; digest único anterior era **linux/386**).
 2. Estágio `gosu-builder` (Go **1.26**) substitui pacote `gosu` do Debian — mitiga detecção de stdlib Go 1.19.x no binário embutido.
 3. `install-php-extensions.sh`: runtime `libicu76` / `libzip5` em trixie; purge de `-dev` e `${PHPIZE_DEPS}` no runtime.
 4. Mantidos no runtime: `curl` (CLI), `default-mysql-client` (backup lógico), extensões `gd`, `zip`, `redis`, `pdo_mysql`, `intl`, etc.

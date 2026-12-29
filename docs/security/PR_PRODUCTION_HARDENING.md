@@ -8,7 +8,7 @@
 
 - Atualiza dependências PHP de produção (Laravel 11.57.2, Symfony 7.4.27, Guzzle, jmespath, dompdf, phpseclib).
 - Endurece imagens **PHP** (digest Bookworm, `apt upgrade`, purge `-dev` com retenção de `.so` de runtime) e **Web** (`nginx:stable-alpine` 3.24, `apk upgrade`).
-- Propaga digests `PHP_BASE_DIGEST` / `NGINX_BASE_DIGEST` no Compose e GitHub Actions.
+- Propaga digests `PHP_CLI_BASE_DIGEST` / `PHP_FPM_BASE_DIGEST` / `NGINX_BASE_DIGEST` no Compose e GitHub Actions (`linux/amd64`).
 - Documenta runbooks Coolify, scanner e riscos residuais (Reverb / Laravel 11 sem backport 12.74).
 
 **Não inclui:** alteração de `APP_KEY`, credenciais, domínio, volumes, `RUN_MIGRATIONS`, política Strict.

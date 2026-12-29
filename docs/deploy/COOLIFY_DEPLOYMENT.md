@@ -29,6 +29,7 @@ Coolify deve compilar **três** contextos:
 | `NEXSHAPE_IMAGE_TAG` | Tag única do release (SHA recomendado) |
 | `NEXSHAPE_MYSQL_IMAGE` | Override da imagem MySQL publicada |
 | `MYSQL_BASE_DIGEST` | Digest da base `mysql:8.4` (default no Dockerfile) |
+| `PHP_CLI_BASE_DIGEST` / `PHP_FPM_BASE_DIGEST` | Bases `php:8.3-*-trixie` **amd64** (obrigatório separar; ver `docs/security/DOCKER_AMD64_REMEDIATION.md`) |
 | `NEXSHAPE_PULL_POLICY` | `build` (padrão) ou `always` com imagens GHCR |
 | `NEXSHAPE_MYSQL_IMAGE` | Ex.: `ghcr.io/<org>/<repo>/nexshape-mysql:<sha>` após CI |
 

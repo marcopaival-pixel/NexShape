@@ -30,8 +30,8 @@ CVEs priorizados pelo operador (Web): **CVE-2026-111497**, **CVE-2026-125350**, 
 
 ### Compose / CI
 
-- `docker/compose.production.yaml`: `PHP_BASE_DIGEST`, `NGINX_BASE_DIGEST`.
-- `.github/workflows/docker-production.yml`: mesmos digests nos `build-args`.
+- `docker/compose.production.yaml`: `PHP_CLI_BASE_DIGEST`, `PHP_FPM_BASE_DIGEST`, `NGINX_BASE_DIGEST`; `platform: linux/amd64`.
+- `.github/workflows/docker-production.yml`: mesmos digests nos `build-args` + validação de arquitetura (ver [DOCKER_AMD64_REMEDIATION.md](./DOCKER_AMD64_REMEDIATION.md)).
 
 ### Laravel (Composer — produção)
 
