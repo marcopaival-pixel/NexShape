@@ -26,6 +26,7 @@
 /.env
 /.env.backup
 /.env.production
+/docker/.env.staging
 auth.json
 backend/auth.json
 backend/cacert.pem

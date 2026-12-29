@@ -4,88 +4,255 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 COMPOSE_FILE="${REPO_ROOT}/docker/compose.staging.yaml"
-ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-${REPO_ROOT}/docker/.env.staging}"
+CANONICAL_ENV="${REPO_ROOT}/docker/.env.staging"
+ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-$CANONICAL_ENV}"
+PROJECT_NAME="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
 EVIDENCE_DIR="${NEXSHAPE_STAGING_EVIDENCE:-/root/nexshape-security/staging-homolog-$(date +%Y%m%d)}"
-COMPOSE=(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
+
+COMPOSE=(docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
+
+# shellcheck source=docker/staging/staging-guards.sh
+. "$(dirname "$0")/staging-guards.sh"
 
 usage() {
     cat <<'EOF'
 Uso: docker/staging/staging-ops.sh <comando>
 
 Comandos:
-  init        Sobe stack staging 1, migrations e seed sintético
-  validate    Smoke tests infra + Laravel (gravar em EVIDENCE_DIR)
-  rollback    Para containers e remove volumes staging (dados de teste)
-  status      docker compose ps + health
-  logs        tail php/web (opcional: serviço como 2º arg)
+  init              MySQL/Redis, migrate único, seed controlado, depois stack completa
+  validate          Smoke tests infra + Laravel (PASS/FAIL, exit code real)
+  validate-config   Só checagens de isolamento/credenciais (sem subir serviços)
+  generate-env      Gera credenciais exclusivas (stdout); não sobrescreve ficheiro sem --write
+  rollback          Para containers; volumes só com confirmação explícita
+  status            docker compose ps + health
+  logs              tail php/web (opcional: serviço como 2º arg)
 
 Variáveis:
-  NEXSHAPE_STAGING_ENV_FILE   default: docker/.env.staging
+  NEXSHAPE_STAGING_ENV_FILE     default: docker/.env.staging (caminho canónico obrigatório)
   NEXSHAPE_STAGING_EVIDENCE     default: /root/nexshape-security/staging-homolog-YYYYMMDD
+  NEXSHAPE_STAGING_PROJECT      default: nexshape-staging-1
+  NEXSHAPE_STAGING_DESTROY_VOLUMES=1  obrigatório para rollback destruir volumes
 EOF
 }
 
-require_env() {
-    if [ ! -f "$ENV_FILE" ]; then
-        echo "FATAL: missing $ENV_FILE — cp docker/env.staging.example docker/.env.staging" >&2
-        exit 1
-    fi
-    if grep -q '^APP_KEY=$' "$ENV_FILE" 2>/dev/null || ! grep -q '^APP_KEY=.' "$ENV_FILE"; then
-        echo "FATAL: defina APP_KEY exclusiva em $ENV_FILE" >&2
-        exit 1
-    fi
+require_staging_guards_or_exit() {
+    require_staging_guards || exit 1
+}
+
+mysql_app_probe() {
+    local user pass db
+    user="$(env_var_from_file DB_USERNAME)"
+    pass="$(env_var_from_file DB_PASSWORD)"
+    db="$(env_var_from_file DB_DATABASE)"
+    "${COMPOSE[@]}" exec -T mysql mysql -h 127.0.0.1 -u"$user" -p"$pass" -Nse "SELECT 1" "$db" >/dev/null
+}
+
+users_table_count() {
+    local user pass db
+    user="$(env_var_from_file DB_USERNAME)"
+    pass="$(env_var_from_file DB_PASSWORD)"
+    db="$(env_var_from_file DB_DATABASE)"
+    "${COMPOSE[@]}" exec -T mysql mysql -h 127.0.0.1 -u"$user" -p"$pass" -Nse "SELECT COUNT(*) FROM users" "$db" 2>/dev/null || echo "0"
 }
 
 cmd_init() {
-    require_env
+    require_staging_guards_or_exit
     cd "$REPO_ROOT"
+
+    echo "==> Subindo MySQL e Redis..."
+    "${COMPOSE[@]}" up -d --wait mysql redis
+
+    echo "==> Validando banco nexshape_staging (utilizador da aplicação)..."
+    mysql_app_probe
+
+    echo "==> Migrations (única etapa, RUN_MIGRATIONS=false nos containers)..."
+    "${COMPOSE[@]}" run --rm --no-deps \
+        -e RUN_MIGRATIONS=false \
+        -e OPTIMIZE_ON_START=false \
+        php php artisan migrate --force --no-interaction
+
+    local users
+    users="$(users_table_count)"
+    if [ "${users:-0}" = "0" ]; then
+        echo "==> Seed sintético (DatabaseSeeder — dados modelo, sem integrações externas)..."
+        "${COMPOSE[@]}" run --rm --no-deps \
+            -e RUN_MIGRATIONS=false \
+            -e OPTIMIZE_ON_START=false \
+            php php artisan db:seed --class=DatabaseSeeder --force --no-interaction
+    else
+        echo "SKIP seed: tabela users já tem ${users} registro(s) (reexecução segura)."
+    fi
+
+    echo "==> Subindo PHP, Nginx, fila, scheduler e Reverb..."
     "${COMPOSE[@]}" up -d --wait
-    "${COMPOSE[@]}" exec -T php php artisan migrate --force
-    "${COMPOSE[@]}" exec -T php php artisan db:seed --class=DatabaseSeeder --force
-    "${COMPOSE[@]}" exec -T php php artisan config:cache
-    echo "OK: staging 1 iniciado. HTTP 127.0.0.1:$(grep -E '^STAGING_HTTP_PORT=' "$ENV_FILE" | cut -d= -f2 || echo 18081)"
+
+    echo "==> Caches Laravel..."
+    "${COMPOSE[@]}" exec -T php php artisan config:cache --no-interaction
+
+    local http_port
+    http_port="$(env_var_from_file STAGING_HTTP_PORT)"
+    http_port="${http_port:-18081}"
+    local reverb_port
+    reverb_port="$(env_var_from_file STAGING_REVERB_PORT)"
+    reverb_port="${reverb_port:-18082}"
+    echo "OK: staging 1 iniciado. HTTP via túnel: 127.0.0.1:${http_port} | Reverb WS: 127.0.0.1:${reverb_port}"
+}
+
+cmd_validate_config() {
+    require_staging_guards_or_exit
+    echo "PASS: validate-config (isolamento, credenciais, compose efetivo)"
 }
 
 cmd_validate() {
-    require_env
+    require_staging_guards_or_exit
     mkdir -p "$EVIDENCE_DIR"
     cd "$REPO_ROOT"
-    {
-        echo "=== staging validate $(date -Iseconds) ==="
-        "${COMPOSE[@]}" ps
-        echo "--- php artisan about ---"
-        "${COMPOSE[@]}" exec -T php php artisan about
-        echo "--- health /up ---"
-        "${COMPOSE[@]}" exec -T web wget -qO- http://127.0.0.1/up || true
-        echo "--- redis ping ---"
-        "${COMPOSE[@]}" exec -T redis redis-cli -a "$(grep '^REDIS_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)" ping
-        echo "--- mysql ping ---"
-        "${COMPOSE[@]}" exec -T mysql mysqladmin ping -h 127.0.0.1 -u root -p"$(grep '^MYSQL_ROOT_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)"
-        echo "--- opcache ---"
-        "${COMPOSE[@]}" exec -T php php -r 'var_export(opcache_get_status(false)["opcache_enabled"]??null); echo "\n";'
-    } | tee "$EVIDENCE_DIR/infra-smoke.txt"
-    echo "Evidências em $EVIDENCE_DIR (complementar C1–C14 manualmente)"
+
+    local failures=0
+    local report="$EVIDENCE_DIR/infra-smoke.txt"
+    : >"$report"
+
+    log_section() { echo "" | tee -a "$report"; echo "=== $1 ===" | tee -a "$report"; }
+    pass() { echo "PASS: $1" | tee -a "$report"; }
+    fail() { echo "FAIL: $1" | tee -a "$report"; failures=$((failures + 1)); }
+
+    log_section "staging validate $(date -Iseconds 2>/dev/null || date)"
+    "${COMPOSE[@]}" ps | tee -a "$report"
+
+    log_section "Laravel about"
+    if "${COMPOSE[@]}" exec -T php php artisan about >>"$report" 2>&1; then
+        pass "artisan about"
+    else
+        fail "artisan about"
+    fi
+
+    log_section "HTTP /up (nginx → php-fpm)"
+    if "${COMPOSE[@]}" exec -T web wget -qO- http://127.0.0.1/up >>"$report" 2>&1; then
+        pass "GET /up"
+    else
+        fail "GET /up"
+    fi
+
+    log_section "MySQL (utilizador aplicação)"
+    if mysql_app_probe >>"$report" 2>&1; then
+        pass "mysql app user SELECT 1"
+    else
+        fail "mysql app user SELECT 1"
+    fi
+
+    log_section "Redis AUTH"
+    if "${COMPOSE[@]}" exec -T redis redis-cli -a "$(env_var_from_file REDIS_PASSWORD)" ping 2>/dev/null | grep -q PONG; then
+        pass "redis ping"
+        echo "PONG" >>"$report"
+    else
+        fail "redis ping"
+    fi
+
+    log_section "OPcache (php-fpm SAPI, não CLI)"
+    local oc_fpm
+    oc_fpm="$("${COMPOSE[@]}" exec -T php sh -c 'php-fpm -i 2>/dev/null' | grep -E '^opcache\.enable ' | awk '{print $3}' || true)"
+    echo "opcache.enable (php-fpm -i)=$oc_fpm" >>"$report"
+    if [ "$oc_fpm" = "1" ]; then
+        pass "opcache FPM enabled"
+    else
+        fail "opcache FPM enabled (got: ${oc_fpm:-<empty>})"
+    fi
+
+    log_section "php-fpm -t"
+    if "${COMPOSE[@]}" exec -T php php-fpm -t >>"$report" 2>&1; then
+        pass "php-fpm -t"
+    else
+        fail "php-fpm -t"
+    fi
+
+    log_section "Resumo"
+    if [ "$failures" -eq 0 ]; then
+        pass "all checks (${failures} failures)"
+        echo "Evidências em $EVIDENCE_DIR"
+        exit 0
+    fi
+    fail "total failures: $failures"
+    echo "Evidências em $EVIDENCE_DIR"
+    exit "$failures"
 }
 
 cmd_rollback() {
-    require_env
+    require_staging_guards_or_exit
     cd "$REPO_ROOT"
-    read -r -p "Remove volumes staging 1 (dados de teste)? [y/N] " ans
-    case "$ans" in
-        y|Y) "${COMPOSE[@]}" down -v ;;
-        *) "${COMPOSE[@]}" down ;;
-    esac
+
+    if [ "${NEXSHAPE_STAGING_DESTROY_VOLUMES:-}" = "1" ]; then
+        echo "Confirmação: remover volumes nexshape-staging-1-* (dados de teste)?"
+        read -r -p "Digite o nome do projeto Compose para confirmar [${PROJECT_NAME}]: " confirm
+        if [ "$confirm" != "$PROJECT_NAME" ]; then
+            echo "Abortado: confirmação não coincide com ${PROJECT_NAME}" >&2
+            exit 1
+        fi
+        "${COMPOSE[@]}" down -v
+        echo "OK: containers parados; volumes staging removidos."
+    else
+        "${COMPOSE[@]}" down
+        echo "OK: containers parados (volumes preservados). Para apagar volumes: NEXSHAPE_STAGING_DESTROY_VOLUMES=1 + confirmação interativa."
+    fi
+}
+
+cmd_generate_env() {
+    local write=0
+    if [ "${1:-}" = "--write" ]; then
+        write=1
+    fi
+    if ! command -v openssl >/dev/null 2>&1; then
+        echo "FATAL: openssl necessário para generate-env" >&2
+        exit 1
+    fi
+    local app_key db_pass root_pass redis_pass backup_pass reverb_secret
+    app_key="base64:$(openssl rand -base64 32)"
+    db_pass="$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)"
+    root_pass="$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)"
+    redis_pass="$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)"
+    backup_pass="$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)"
+    reverb_secret="$(openssl rand -hex 24)"
+
+    if [ "$write" -eq 1 ]; then
+        if [ -f "$CANONICAL_ENV" ]; then
+            echo "FATAL: $CANONICAL_ENV já existe — remova ou edite manualmente" >&2
+            exit 1
+        fi
+        cp "${REPO_ROOT}/docker/env.staging.example" "$CANONICAL_ENV"
+        sed -i.bak \
+            -e "s|^APP_KEY=.*|APP_KEY=${app_key}|" \
+            -e "s|^DB_PASSWORD=.*|DB_PASSWORD=${db_pass}|" \
+            -e "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=${root_pass}|" \
+            -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=${redis_pass}|" \
+            -e "s|^BACKUP_ARCHIVE_PASSWORD=.*|BACKUP_ARCHIVE_PASSWORD=${backup_pass}|" \
+            -e "s|^REVERB_APP_SECRET=.*|REVERB_APP_SECRET=${reverb_secret}|" \
+            "$CANONICAL_ENV"
+        rm -f "${CANONICAL_ENV}.bak"
+        chmod 600 "$CANONICAL_ENV" 2>/dev/null || true
+        echo "OK: credenciais escritas em $CANONICAL_ENV (APP_KEY e senhas exclusivas)."
+        echo "Revise REVERB_APP_KEY alinhado ao bundle Vite da imagem web."
+        return 0
+    fi
+
+    cat <<EOF
+# Colar em docker/.env.staging (valores gerados $(date -Iseconds 2>/dev/null || date))
+APP_KEY=${app_key}
+DB_PASSWORD=${db_pass}
+MYSQL_ROOT_PASSWORD=${root_pass}
+REDIS_PASSWORD=${redis_pass}
+BACKUP_ARCHIVE_PASSWORD=${backup_pass}
+REVERB_APP_SECRET=${reverb_secret}
+EOF
 }
 
 cmd_status() {
-    require_env
+    require_staging_guards_or_exit
     cd "$REPO_ROOT"
     "${COMPOSE[@]}" ps
 }
 
 cmd_logs() {
-    require_env
-  svc="${1:-php}"
+    require_staging_guards_or_exit
+    local svc="${1:-php}"
     cd "$REPO_ROOT"
     "${COMPOSE[@]}" logs -f --tail=100 "$svc"
 }
@@ -95,6 +262,8 @@ main() {
     case "$cmd" in
         init) cmd_init ;;
         validate) cmd_validate ;;
+        validate-config) cmd_validate_config ;;
+        generate-env) shift || true; cmd_generate_env "${1:-}" ;;
         rollback) cmd_rollback ;;
         status) cmd_status ;;
         logs) cmd_logs "${2:-php}" ;;

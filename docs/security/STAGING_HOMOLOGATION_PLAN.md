@@ -2,6 +2,7 @@
 
 **Prioridade:** imediata (paralelo ao aguardo upstream SQLite Alpine).  
 **Imagem PHP:** `nexshape-production-php:alpine-poc` — **já validada na VPS** (build, extensões, `composer audit`, Trivy 0 H/C).  
+**Imagens fixas na VPS (sem rebuild nesta fase):** PHP `alpine-poc`, Web `7218ea4`, MySQL/Redis `c197221`, `NEXSHAPE_PULL_POLICY=never`.  
 **Segurança:** reprovações de política documentadas em [SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) — **NO-GO produção** inalterado.  
 **Compose produção:** **não** modificado — usar somente `docker/compose.staging.yaml`.
 
@@ -11,18 +12,24 @@
 
 | Recurso | Implementação staging 1 |
 |---------|-------------------------|
+| Projeto Compose | `nexshape-staging-1` (`docker compose -p nexshape-staging-1`) |
 | Rede | `nexshape-staging-1-net` (`docker/compose.staging.yaml`) |
 | Volumes | Nomes fixos `nexshape-staging-1-*` — **sem** volumes prod |
 | MySQL | DB `nexshape_staging`, usuário dedicado |
 | Redis | Instância + senha exclusivas |
 | `APP_KEY` | Gerada só para staging — **nunca** copiar produção |
-| HTTP | `127.0.0.1:18081` (túnel SSH) — **sem** exposição pública |
+| HTTP | `127.0.0.1:18081` (túnel SSH) — **sem** bind público |
+| Reverb | Servidor interno `reverb:8080`; browser `127.0.0.1:18082` (túnel SSH) |
 | Pagamentos | Sandbox MP/Asaas ou tokens vazios |
 | SSO / Finance Hub | Desabilitado ou credenciais homolog |
 | IA / WhatsApp / Omni | Desligados ou keys de teste |
 | Mail | `MAIL_MAILER=log` recomendado |
+| Env file | Somente `docker/.env.staging` (mode `600`, gitignored) |
+| Nginx | **Sem** `env_file` — não recebe credenciais Laravel |
 
-**Proibido:** deploy Coolify prod, `migrate` em BD prod, prune global, alterar `compose.production.yaml`, backups prod, `APP_KEY` prod.
+**Proibido:** deploy Coolify prod, `migrate` em BD prod, prune global, alterar `compose.production.yaml`, backups prod, `APP_KEY` prod, `docker system prune` no rollback.
+
+**Guards:** `docker/staging/staging-ops.sh` / `staging-guards.sh` rejeitam `CHANGE_ME`, `APP_KEY` inválida, `DB_DATABASE` ≠ `nexshape_staging`, variáveis críticas exportadas no shell, SSO/Finance Hub ativos, e config Compose que referencia produção.
 
 ---
 
@@ -32,52 +39,86 @@
 |---------|--------|
 | `docker/compose.staging.yaml` | Stack completa (web, php, queue, scheduler, reverb, mysql, redis) |
 | `docker/env.staging.example` | Modelo de variáveis — copiar para `docker/.env.staging` |
-| `docker/staging/staging-ops.sh` | `init` / `validate` / `rollback` / `status` / `logs` |
+| `docker/staging/staging-ops.sh` | `init` / `validate` / `validate-config` / `generate-env` / `rollback` |
+| `docker/staging/staging-guards.sh` | Isolamento e validação de credenciais (sourced) |
+| `docker/staging/test-staging-ops.sh` | Testes locais dos guards |
 | `docs/security/PHP_ALPINE_VALIDATION.md` | Matriz C1–C15 e registro de evidências |
 | `scripts/homolog-status.csv` | (opcional) rastreio percentual legado |
 
 ---
 
-## 3. Inicialização (VPS)
+## 3. Credenciais exclusivas (geração segura)
 
-Executar na **raiz do monorepo**. Ajustar tags de imagem para as existentes na VPS (Nginx/Redis/MySQL das builds já aprovadas).
+Na VPS (raiz do monorepo):
 
 ```bash
-# 1) Variáveis
+# Opção A — imprimir valores para colar manualmente
+bash docker/staging/staging-ops.sh generate-env
+
+# Opção B — criar docker/.env.staging a partir do example (somente se ainda não existir)
 cp docker/env.staging.example docker/.env.staging
-$EDITOR docker/.env.staging
-# - Senhas DB/Redis/backup (exclusivas)
-# - NEXSHAPE_PHP_IMAGE=nexshape-production-php:alpine-poc
-# - NEXSHAPE_WEB_IMAGE / MYSQL / REDIS com tags reais
+bash docker/staging/staging-ops.sh generate-env --write   # falha se o ficheiro já existir
+chmod 600 docker/.env.staging
+```
 
-# 2) APP_KEY exclusiva
-docker compose -f docker/compose.staging.yaml --env-file docker/.env.staging \
+Completar no editor: tags de imagem (já no example), `REVERB_APP_KEY` alinhada ao bundle Vite da imagem `nexshape-production-web:7218ea4`:
+
+```bash
+docker run --rm nexshape-production-web:7218ea4 \
+  sh -c 'grep -rho "staging-reverb-key-change-me" public/build/assets/*.js 2>/dev/null | head -1'
+```
+
+Gerar `APP_KEY` se necessário:
+
+```bash
+docker compose -p nexshape-staging-1 -f docker/compose.staging.yaml --env-file docker/.env.staging \
   run --rm --no-deps php php artisan key:generate --show
-# colar em APP_KEY= no .env.staging
+```
 
-# 3) Subir stack + migrations + seed sintético
+---
+
+## 4. Inicialização (VPS)
+
+**Ordem:** validação de config → MySQL + Redis → migrate único → seed (se `users` vazio) → PHP, Nginx, fila, scheduler, Reverb.
+
+```bash
+cd /caminho/para/NexShape
 chmod +x docker/staging/staging-ops.sh
-export NEXSHAPE_STAGING_ENV_FILE=docker/.env.staging
+
+# Guards (sem subir serviços)
+bash docker/staging/staging-ops.sh validate-config
+
+# Init completo
 bash docker/staging/staging-ops.sh init
 
-# 4) Smoke infra (grava em /root/nexshape-security/staging-homolog-YYYYMMDD/)
+# Smoke com PASS/FAIL e exit code real
 export NEXSHAPE_STAGING_EVIDENCE=/root/nexshape-security/staging-homolog-$(date +%Y%m%d)
 bash docker/staging/staging-ops.sh validate
 ```
 
-Acesso local na VPS:
+**Reexecução segura:** segundo `init` reaplica migrations idempotentes e **pula** `db:seed` se já existirem usuários.
 
-```bash
-# Na estação de trabalho
-ssh -L 18081:127.0.0.1:18081 user@vps
-curl -sS http://127.0.0.1:18081/up
-```
-
-UID/GID storage (Alpine `www-data` 82:82): se permissão negada em `storage/`, `chown -R 82:82` nos volumes staging apenas — ver [PHP_DEBIAN_VS_ALPINE.md](./PHP_DEBIAN_VS_ALPINE.md) §1.1.
+**DatabaseSeeder:** apenas seeders sintéticos (`AcademyCompanySeeder`, `MasterUserSeeder`, factories); sem importação de dumps prod nem chamadas a APIs externas.
 
 ---
 
-## 4. Matriz C1–C15 (preservada)
+## 5. Túneis SSH (estação de trabalho)
+
+```bash
+# HTTP (18081) + Reverb WebSocket (18082)
+ssh -N -L 18081:127.0.0.1:18081 -L 18082:127.0.0.1:18082 user@vps
+```
+
+Verificação:
+
+```bash
+curl -sS http://127.0.0.1:18081/up
+# Reverb (C10): cliente WS em 127.0.0.1:18082 com REVERB_APP_KEY do .env.staging
+```
+
+---
+
+## 6. Matriz C1–C15 (preservada)
 
 Registrar cada teste em `NEXSHAPE_STAGING_EVIDENCE` (screenshot, log, comando + saída). Atualizar colunas em [PHP_ALPINE_VALIDATION.md](./PHP_ALPINE_VALIDATION.md).
 
@@ -105,34 +146,53 @@ Registrar cada teste em `NEXSHAPE_STAGING_EVIDENCE` (screenshot, log, comando + 
 
 ---
 
-## 5. Validações infraestrutura (pós-init)
+## 7. Validações infraestrutura (automáticas)
 
-| Verificação | Comando |
-|-------------|---------|
-| OPcache FPM | `docker compose ... exec php php -i \| grep opcache.enable` |
-| PHP-FPM | `docker compose ... exec php php-fpm -t` |
-| Laravel | `docker compose ... exec php php artisan about` |
-| MySQL charset | `SHOW VARIABLES LIKE 'character_set%';` |
-| Cliente SQL no PHP | `docker compose ... exec php mysqldump --version` |
-| Imagem Alpine | `docker compose ... exec php php -v` → 8.3.x musl |
+`staging-ops.sh validate` verifica:
+
+| Verificação | Método |
+|-------------|--------|
+| Laravel | `php artisan about` |
+| HTTP /up | `wget` no container **web** (sem `\|\| true`) |
+| MySQL | `SELECT 1` com usuário da aplicação |
+| Redis | `redis-cli -a … ping` |
+| OPcache | `php-fpm -i` → `opcache.enable=1` (não CLI) |
+| PHP-FPM | `php-fpm -t` |
+
+Relatório em `NEXSHAPE_STAGING_EVIDENCE/infra-smoke.txt` — **sem** senhas ou tokens em claro.
+
+Healthchecks Compose usam `wget` (nginx Alpine), `mysqladmin ping`, `redis-cli` AUTH e heartbeats artisan — compatíveis com as imagens já na VPS.
 
 ---
 
-## 6. Rollback (somente staging)
+## 8. Rollback (somente staging)
 
 ```bash
+# Padrão: para containers, preserva volumes
 bash docker/staging/staging-ops.sh rollback
-# confirmar remoção de volumes staging-1 (dados sintéticos)
+
+# Destruir volumes staging-1 (dados sintéticos) — exige confirmação interativa do nome do projeto
+NEXSHAPE_STAGING_DESTROY_VOLUMES=1 bash docker/staging/staging-ops.sh rollback
+# Digitar: nexshape-staging-1
 ```
 
-Não remove imagens Docker nem volumes de produção.
+Não remove imagens Docker, não executa `prune`, não toca volumes de produção.
 
 ---
 
-## 7. Critério de saída
+## 9. Testes locais (desenvolvimento)
+
+```bash
+bash docker/staging/test-staging-ops.sh
+```
+
+---
+
+## 10. Critério de saída
 
 - [ ] C1–C14 executados com evidências em `/root/nexshape-security/staging-homolog-<data>/`.
 - [ ] C15 verde no CI.
+- [ ] `test-staging-ops.sh` verde após alterações em guards.
 - [ ] Nenhum incidente em credenciais/volumes prod.
 - [ ] Decisão produção permanece **NO-GO** até `vulnerability_policy_failures=0` ou exceções formais ([PRODUCTION_RELEASE_DECISION.md](./PRODUCTION_RELEASE_DECISION.md)).
 
