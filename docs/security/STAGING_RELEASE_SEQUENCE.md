@@ -7,9 +7,12 @@
 ```bash
 cd /caminho/NexShape
 git fetch && git checkout main && git pull
-CODE_SHA=$(git rev-parse HEAD)          # commit de código empacotado
-SHORT7=${CODE_SHA:0:7}
-docker build -f docker/production/Dockerfile.php-alpine --target php-runtime \
+# Fixar no commit empacotado (ex. merge PR #20): 79e19149330f0144d33f97877ed675c0d684f1e3 → tag alpine-79e1914
+CODE_SHA=79e19149330f0144d33f97877ed675c0d684f1e3
+SHORT7=79e1914
+git checkout "$CODE_SHA"
+docker build --platform linux/amd64 -f docker/production/Dockerfile.php-alpine --target php-runtime \
+  --build-arg NEXSHAPE_BUILD_VERSION=alpine-${SHORT7} \
   -t nexshape-production-php:alpine-${SHORT7} .
 bash docker/production/validate-alpine-poc.sh   # inclui validate-production-php-image.sh (arranque real FPM — exit 78)
 # Ver docs/security/PHP_FPM_EXIT_78.md
@@ -21,7 +24,7 @@ bash docker/production/validate-alpine-poc.sh   # inclui validate-production-php
 Atualizar `docker/.env.staging`:
 
 ```bash
-NEXSHAPE_PHP_IMAGE=nexshape-production-php:alpine-<SHA7>
+NEXSHAPE_PHP_IMAGE=nexshape-production-php:alpine-79e1914
 NEXSHAPE_PULL_POLICY=never
 ```
 

@@ -143,7 +143,7 @@ echo "$out" | grep -q '^APP_KEY=base64:' || { echo "FATAL: sem APP_KEY" >&2; exi
 echo OK generate-env
 
 echo "==> tags VPS em env.staging.example"
-grep -q 'nexshape-production-php:alpine-157c55d' "${ROOT}/docker/env.staging.example"
+grep -q 'nexshape-production-php:alpine-79e1914' "${ROOT}/docker/env.staging.example"
 grep -q 'alpine-4b72297' "${ROOT}/docker/env.staging.example"
 grep -q 'nexshape-production-web:4b72297' "${ROOT}/docker/env.staging.example"
 grep -q 'nexshape-production-mysql:c197221' "${ROOT}/docker/env.staging.example"

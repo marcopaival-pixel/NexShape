@@ -18,7 +18,8 @@ STAGING_VOLUMES = frozenset(
     }
 )
 # Tags explícitas — sem wildcards.
-# alpine-157c55d = follow-up exit 78 (CI FastCGI, rotação logs, APP_KEY teste 32B).
+# alpine-79e1914 = merge PR #20 na main (79e191493… — CI verde, rotação logs, FastCGI runtime); build VPS com este SHA.
+# alpine-157c55d = follow-up parcial exit 78 (sem commits f85b459..352fda2 — preferir alpine-79e1914).
 # alpine-64390bf = correção inicial exit 78 (CI falhava — não usar em VPS sem 157c55d+).
 # alpine-d88f7bb = release anterior (reproduz exit 78 — rollback apenas emergência).
 # alpine-4b72297 = release seeders/catálogo/Finance Hub (commit de código 4b722974…).
@@ -27,6 +28,7 @@ STAGING_VOLUMES = frozenset(
 # web:7218ea4 = rollback allowlist; imagem não disponível na VPS desde rebuild web 4b72297.
 ALLOWED_IMAGES = frozenset(
     {
+        "nexshape-production-php:alpine-79e1914",
         "nexshape-production-php:alpine-157c55d",
         "nexshape-production-php:alpine-64390bf",
         "nexshape-production-php:alpine-d88f7bb",
