@@ -216,7 +216,7 @@ vendor/bin/phpunit tests/Unit/Http/TrustedProxyHeadersTest.php tests/Unit/Http/T
 | Participantes rede ingress | `validate-network-members` | `staging-ingress.sh diagnose` |
 | Compose isolamento | `validate-compose-config.py` | `validate-config` |
 | TRUSTED_PROXIES sem `*` | `validate-trusted-proxies.py` + PHPUnit | medir subnet Traefik |
-| Vite homolog host | `validate-staging-homolog-build.sh` | pós-build |
+| Vite homolog host / Reverb no bundle | `validate-staging-homolog-build.sh` (`--entrypoint sh`, paths em `/var/www/html`) | pós-build |
 | WS 101 + canais privados | — | browsers + Echo |
 | Grype/Trivy/regressão FPM | script `scan-staging-homolog-images.sh` | evidências em `NEXSHAPE_STAGING_EVIDENCE` |
 

@@ -1,0 +1,1 @@
+/* same hash path as web — manifest content aligned */

@@ -1,0 +1,1 @@
+window.Echo=new function(){this.opts={broadcaster:"reverb",key:"test_public_reverb_key",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["ws","wss"]};};
