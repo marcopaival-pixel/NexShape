@@ -33,14 +33,14 @@ Rollback: `alpine-90b43eb`, `alpine-e0cadb9`, `alpine-poc` (allowlist).
 
 ## 3. Nginx / assets
 
-Imagem web atual: `nexshape-production-web:7218ea4`. Se `php artisan about` / Vite `REVERB_APP_KEY` mudaram no commit, verificar bundle:
+Imagem web atual (VPS): `nexshape-production-web:4b72297` (mesmo `CODE_SHA` que PHP `alpine-4b72297`). Rollback allowlist: `7218ea4` (imagem antiga indisponível na VPS). Se `php artisan about` / Vite `REVERB_APP_KEY` mudaram no commit, verificar bundle:
 
 ```bash
-docker run --rm nexshape-production-web:7218ea4 \
+docker run --rm nexshape-production-web:4b72297 \
   sh -c 'grep -rho "staging-reverb-key-change-me" public/build/assets/*.js 2>/dev/null | head -1'
 ```
 
-Se assets PHP/backend mudaram rotas ou chaves Reverb compiladas, **rebuild web** com o mesmo `CODE_SHA` e atualizar `NEXSHAPE_WEB_IMAGE`.
+Se assets PHP/backend mudaram rotas ou chaves Reverb compiladas, **rebuild web** com o mesmo `CODE_SHA` e atualizar `NEXSHAPE_WEB_IMAGE` + allowlist em `validate-compose-config.py`.
 
 ## 4. Backup antes das migrations
 
