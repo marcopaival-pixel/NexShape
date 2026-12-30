@@ -43,12 +43,20 @@ prepare_auth
 echo "==> Subindo Traefik descartável"
 docker compose -f "${FIXTURE}/docker-compose.yml" up -d --wait
 
-for i in 1 2 3 4 5 6 7 8 9 10; do
-    if curl -sS -o /dev/null "http://127.0.0.1:18080/" 2>/dev/null; then
-        break
-    fi
-    sleep 1
-done
+wait_port() {
+    local i
+    for i in $(seq 1 30); do
+        if curl -sS -o /dev/null --connect-timeout 1 "http://127.0.0.1:18080/" 2>/dev/null; then
+            return 0
+        fi
+        sleep 1
+    done
+    echo "FATAL: Traefik não publicou 18080" >&2
+    docker compose -f "${FIXTURE}/docker-compose.yml" ps >&2 || true
+    docker compose -f "${FIXTURE}/docker-compose.yml" logs traefik >&2 || true
+    return 1
+}
+wait_port
 
 echo "==> HTTP → HTTPS redirect"
 code="$(curl_http -H "Host: ${HOST_HDR}" "http://127.0.0.1:18080/up")"

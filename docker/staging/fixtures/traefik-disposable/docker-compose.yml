@@ -5,7 +5,7 @@ networks:
   nexshape-staging-1-ingress:
     name: nexshape-staging-1-ingress-disposable
     driver: bridge
-    internal: true
+    # Sem internal:true — publicação de portas no host (CI) não funciona de forma fiável com rede internal única.
 
 services:
   traefik:
