@@ -1,0 +1,13 @@
+{
+  "resources/js/app.js": {
+    "file": "assets/app-no-loopback.js",
+    "src": "resources/js/app.js",
+    "dynamicImports": ["resources/js/echo.js"]
+  },
+  "resources/js/echo.js": {
+    "file": "assets/echo-Dae7MIBr.js",
+    "name": "echo",
+    "src": "resources/js/echo.js",
+    "isDynamicEntry": true
+  }
+}

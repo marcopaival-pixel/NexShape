@@ -267,16 +267,18 @@ Inspeção offline (sem rede), idêntica em `nexshape-production-php:alpine-stag
 
 ```bash
 docker run --rm --network none --entrypoint sh IMAGE -c \
-  'sha256sum /var/www/html/public/build/.vite/manifest.json \
-            /var/www/html/public/build/manifest.json \
+  'sha256sum /var/www/html/public/build/manifest.json \
+            /var/www/html/public/manifest.json \
             /var/www/html/public/build/assets/echo-Dae7MIBr.js'
 ```
 
 | Artefato | Caminho na imagem | SHA256 (completo) |
 |----------|-------------------|-------------------|
-| Manifest Vite | `/var/www/html/public/build/.vite/manifest.json` | `33c508319ad3276ceac3ef1a95720e08b174f0a75cdc2c7dd420cec49a6e4fda` |
-| Manifest aplicação | `/var/www/html/public/build/manifest.json` | `20c32954b1b27a00a3510b6972bbc6361a027988025162f57c510397650ea885` |
+| Manifest Vite (build) | `/var/www/html/public/build/manifest.json` | `33c508319ad3276ceac3ef1a95720e08b174f0a75cdc2c7dd420cec49a6e4fda` |
+| Manifest PWA (aplicação) | `/var/www/html/public/manifest.json` | `20c32954b1b27a00a3510b6972bbc6361a027988025162f57c510397650ea885` |
 | Asset Echo | `/var/www/html/public/build/assets/echo-Dae7MIBr.js` | `50e615e32c87c1f44718ac6cdd4f1d3ca3f38147bb7c9a40e6b558a3261f1baf` |
+
+O ficheiro opcional `/var/www/html/public/build/.vite/manifest.json` não substitui o manifest Vite principal; o validador trata-o como metadado auxiliar quando presente.
 
 Pinar no validador (opcional, mesmo par de imagens):
 

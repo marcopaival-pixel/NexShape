@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regressão do validador pós-build homolog HTTPS (sem imagens reais; mock docker).
+# Regressão do validador pós-build homolog HTTPS (mock docker + unit Python).
 #   bash docker/staging/test-staging-homolog-validate.sh
 set -euo pipefail
 
@@ -13,6 +13,9 @@ echo "==> bash -n"
 bash -n "$VALIDATE"
 echo OK syntax
 
+echo "==> python unit homolog_validate_lib"
+python3 "${ROOT}/docker/staging/test_homolog_validate_lib.py"
+
 if [ ! -d "$FIXTURE" ]; then
     echo "FATAL: fixture ausente: $FIXTURE" >&2
     exit 1
@@ -20,11 +23,13 @@ fi
 
 install_mock_docker() {
     local inspect_ok="${1:-1}"
+    local run_hook="${2:-}"
     cat >"$TMP/docker" <<MOCK
 #!/usr/bin/env bash
 set -eu
 FIXTURE_ROOT="\${NEXSHAPE_VALIDATE_FIXTURE:?}"
 INSPECT_OK=${inspect_ok}
+RUN_HOOK=${run_hook}
 
 if [ "\${1:-}" = "image" ] && [ "\${2:-}" = "inspect" ]; then
     exit "\$INSPECT_OK"
@@ -83,6 +88,10 @@ if [ "\$entry" != "sh" ]; then
     exit 98
 fi
 
+if [ -n "\$RUN_HOOK" ]; then
+    eval "\$RUN_HOOK"
+fi
+
 root="\${FIXTURE_ROOT}"
 case "\$image" in
     *web*)
@@ -123,28 +132,128 @@ expect_fail() {
     echo "OK fail-fast: $label (rc=$rc)"
 }
 
-echo "==> mock docker: caminhos absolutos, entrypoint sh, Reverb"
-install_mock_docker 0
-export_path "$FIXTURE"
-bash "$VALIDATE" \
-    "nexshape-production-php:alpine-staging-https-1" \
-    "nexshape-production-web:staging-https-1"
-echo OK mock pass
+clone_fixture() {
+    local dest="$1"
+    rm -rf "$dest"
+    cp -a "$FIXTURE" "$dest"
+}
 
-echo "==> mock docker: host ausente nos assets"
-BAD_FIX="${TMP}/bad-fixture"
-cp -a "$FIXTURE" "$BAD_FIX"
-printf '%s' 'window.Echo={key:"x",wsPort:443,forceTLS:!0};' >"${BAD_FIX}/web/public/build/assets/echo-homolog-fixture.js"
-export_path "$BAD_FIX"
-expect_fail "host homolog ausente" \
+patch_bad_host() {
+    local dest="$1"
+    printf '%s' 'window.Echo={wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["wss"]};' \
+        >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
+    cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
+        "${dest}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_bad_json() {
+    local dest="$1"
+    echo '{broken' >"${dest}/web/public/build/manifest.json"
+    cp "${dest}/web/public/build/manifest.json" "${dest}/php/public/build/manifest.json"
+}
+
+patch_no_file_field() {
+    local dest="$1"
+    printf '%s\n' \
+        '{' \
+        '  "resources/js/echo.js": { "src": "resources/js/echo.js", "isDynamicEntry": true }' \
+        '}' >"${dest}/web/public/build/manifest.json"
+    cp "${dest}/web/public/build/manifest.json" "${dest}/php/public/build/manifest.json"
+}
+
+patch_missing_php_echo() {
+    rm -f "${1}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_hash_mismatch() {
+    printf '%s' 'x' >>"${1}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_bad_port() {
+    local dest="$1"
+    printf '%s' 'window.Echo={wsHost:"homolog-nexshape.paivatech.com.br",wsPort:80,wssPort:80,forceTLS:!0,enabledTransports:["wss"]};' \
+        >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
+    cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
+        "${dest}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_bad_tls() {
+    local dest="$1"
+    printf '%s' 'window.Echo={wsHost:"homolog-nexshape.paivatech.com.br",wsPort:443,wssPort:443,forceTLS:!1,enabledTransports:["ws"]};' \
+        >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
+    cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
+        "${dest}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_bad_key() {
+    local dest="$1"
+    printf '%s' 'window.Echo={key:"wrong",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["wss"]};' \
+        >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
+    cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
+        "${dest}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_loopback_ws() {
+    local dest="$1"
+    printf '%s' 'window.Echo={wsHost:"127.0.0.1",wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["wss"]};' \
+        >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
+    cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
+        "${dest}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+run_fail() {
+    local label="$1"
+    local dest="$2"
+    local patch_fn="$3"
+    clone_fixture "$dest"
+    "$patch_fn" "$dest"
+    install_mock_docker 0
+    export_path "$dest"
+    expect_fail "$label" \
+        bash "$VALIDATE" \
+            "nexshape-production-php:alpine-staging-https-1" \
+            "nexshape-production-web:staging-https-1"
+}
+
+run_ok() {
+    clone_fixture "$TMP/fx"
+    install_mock_docker 0
+    export_path "$TMP/fx"
     bash "$VALIDATE" \
         "nexshape-production-php:alpine-staging-https-1" \
         "nexshape-production-web:staging-https-1"
+}
+
+echo "==> mock docker: manifest Vite multilinha + Reverb no echo"
+run_ok
+echo OK mock pass
+
+run_fail "Reverb host ausente no echo" "$TMP/bad-host" patch_bad_host
+run_fail "manifest Vite JSON inválido" "$TMP/bad-json" patch_bad_json
+run_fail "campo file ausente no echo" "$TMP/bad-no-file" patch_no_file_field
+run_fail "asset echo ausente no PHP" "$TMP/bad-php-echo" patch_missing_php_echo
+run_fail "hash echo PHP ≠ Web" "$TMP/bad-hash" patch_hash_mismatch
+run_fail "wsPort incorreto" "$TMP/bad-port" patch_bad_port
+run_fail "TLS desabilitado com https" "$TMP/bad-tls" patch_bad_tls
+run_fail "chave pública incorreta" "$TMP/bad-key" patch_bad_key
+run_fail "wsHost loopback no echo" "$TMP/bad-loopback" patch_loopback_ws
+
+echo "==> mock docker: referência legítima localhost em lib (deve passar)"
+run_ok
+echo OK lib localhost allowlist
 
 echo "==> mock docker: imagem inexistente"
 install_mock_docker 1
 export_path "$FIXTURE"
 expect_fail "docker image inspect" \
     bash "$VALIDATE" "missing:php" "missing:web"
+
+echo "==> mock docker: falha operacional docker run"
+install_mock_docker 0 "exit 42"
+export_path "$FIXTURE"
+expect_fail "docker run operational" \
+    bash "$VALIDATE" \
+        "nexshape-production-php:alpine-staging-https-1" \
+        "nexshape-production-web:staging-https-1"
 
 echo "OK: test-staging-homolog-validate"
