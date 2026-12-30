@@ -36,23 +36,17 @@ bash -n "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-failure-docker.sh"
 bash -n "${ROOT}/docker/staging/scan-staging-homolog-images.sh"
 bash -n "${ROOT}/docker/staging/staging-rollback-homolog-https.sh"
+bash -n "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
+bash -n "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-compose-merge.sh"
 bash -n "${ROOT}/docker/staging/validate-docker-hostconfig.sh"
 echo OK syntax
 
+# shellcheck source=docker/staging/ci-synthetic-staging-env.sh
+. "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
+
 write_valid_env() {
-    local dest="$1"
-    cp "${ROOT}/docker/env.staging.example" "$dest"
-    sed -i.bak \
-        -e 's|^APP_KEY=.*|APP_KEY=base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=|' \
-        -e 's|^DB_PASSWORD=.*|DB_PASSWORD=unit_test_db_secret_32chars_xx|' \
-        -e 's|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=unit_test_root_secret_32c_xx|' \
-        -e 's|^REDIS_PASSWORD=.*|REDIS_PASSWORD=unit_test_redis_secret_32c_xx|' \
-        -e 's|^BACKUP_ARCHIVE_PASSWORD=.*|BACKUP_ARCHIVE_PASSWORD=unit_test_backup_secret_32_xx|' \
-        -e 's|^REVERB_APP_SECRET=.*|REVERB_APP_SECRET=unit_test_reverb_secret_value|' \
-        "$dest"
-    rm -f "${dest}.bak"
-    chmod 600 "$dest" 2>/dev/null || true
+    staging_ci_write_synthetic_env_to "$1"
 }
 
 MOCK_COMPOSE_CONFIG_CMD="cat \"${FIXTURE_JSON}\""
@@ -177,7 +171,11 @@ grep -q 'nexshape-production-redis:c197221' "${ROOT}/docker/env.staging.example"
 grep -q 'NEXSHAPE_PULL_POLICY=never' "${ROOT}/docker/env.staging.example"
 echo OK tags
 
+echo "==> ci synthetic env (provision/cleanup)"
+bash "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
+
 echo "==> compose merge (docker, se disponível)"
+export NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS=1
 bash "${ROOT}/docker/staging/test-staging-compose-merge.sh"
 
 echo "==> scheduler stability selftest"
