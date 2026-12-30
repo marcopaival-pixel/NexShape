@@ -18,7 +18,8 @@ STAGING_VOLUMES = frozenset(
     }
 )
 # Tags explícitas — sem wildcards.
-# alpine-64390bf = correção PHP-FPM exit 78 (logs FPM em storage após gosu; ver PHP_FPM_EXIT_78.md).
+# alpine-157c55d = follow-up exit 78 (CI FastCGI, rotação logs, APP_KEY teste 32B).
+# alpine-64390bf = correção inicial exit 78 (CI falhava — não usar em VPS sem 157c55d+).
 # alpine-d88f7bb = release anterior (reproduz exit 78 — rollback apenas emergência).
 # alpine-4b72297 = release seeders/catálogo/Finance Hub (commit de código 4b722974…).
 # alpine-90b43eb / alpine-e0cadb9 / alpine-poc = rollback staging (reverter NEXSHAPE_PHP_IMAGE no .env).
@@ -26,6 +27,7 @@ STAGING_VOLUMES = frozenset(
 # web:7218ea4 = rollback allowlist; imagem não disponível na VPS desde rebuild web 4b72297.
 ALLOWED_IMAGES = frozenset(
     {
+        "nexshape-production-php:alpine-157c55d",
         "nexshape-production-php:alpine-64390bf",
         "nexshape-production-php:alpine-d88f7bb",
         "nexshape-production-php:alpine-4b72297",

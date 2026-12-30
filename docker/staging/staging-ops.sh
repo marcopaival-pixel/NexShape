@@ -182,7 +182,8 @@ cmd_validate() {
     fi
 
     log_section "PHP-FPM runtime (master ativo, logs ficheiro, :9000)"
-    if "${COMPOSE[@]}" exec -T php sh -c 'test -w storage/logs/php-fpm-error.log && test -w storage/logs/php-fpm-access.log && ps | grep -q "[p]hp-fpm" && php -r "exit(@fsockopen(\"127.0.0.1\",9000)?0:1);"' >>"$report" 2>&1; then
+    if "${COMPOSE[@]}" exec -T php sh -c 'test -w storage/logs/php-fpm-error.log && test -w storage/logs/php-fpm-access.log && for p in /proc/[0-9]*/comm; do grep -q php-fpm "$p" 2>/dev/null && exit 0; done; exit 1' >>"$report" 2>&1 \
+        && "${COMPOSE[@]}" exec -T php php -r 'exit(@fsockopen("127.0.0.1",9000)?0:1);' >>"$report" 2>&1; then
         pass "php-fpm runtime (processo, logs, TCP 9000)"
     else
         fail "php-fpm runtime (processo ou logs storage/logs/php-fpm-*.log ou :9000)"

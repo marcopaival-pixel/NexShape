@@ -129,16 +129,24 @@ RUN mkdir -p storage/framework/{cache,sessions,views,testing} storage/logs boots
 
 COPY docker/production/validate-build-arch.sh /usr/local/bin/nexshape-validate-build-arch.sh
 COPY docker/production/validate-entrypoint-permissions.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh
+COPY docker/production/php-fpm-opcache-probe.php /var/www/html/storage/framework/nexshape-opcache-probe.php
 COPY docker/production/validate-php-fpm-runtime.sh /usr/local/bin/nexshape-validate-php-fpm-runtime.sh
+COPY docker/production/nexshape-validate-test-app-key.sh /usr/local/bin/nexshape-validate-test-app-key.sh
 COPY docker/production/nexshape-php-fpm-fcgi-ping.php /usr/local/bin/nexshape-php-fpm-fcgi-ping.php
+COPY docker/production/nexshape-fcgi-ping.sh /usr/local/bin/nexshape-fcgi-ping.sh
+COPY docker/production/nexshape-rotate-php-fpm-logs.sh /usr/local/bin/nexshape-rotate-php-fpm-logs.sh
+RUN chown www-data:www-data /var/www/html/storage/framework/nexshape-opcache-probe.php \
+    && chmod 0640 /var/www/html/storage/framework/nexshape-opcache-probe.php
 RUN chmod 0755 /usr/local/bin/nexshape-validate-build-arch.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh \
-    /usr/local/bin/nexshape-validate-php-fpm-runtime.sh /usr/local/bin/nexshape-php-fpm-fcgi-ping.php \
+    /usr/local/bin/nexshape-validate-php-fpm-runtime.sh /usr/local/bin/nexshape-validate-test-app-key.sh \
+    /usr/local/bin/nexshape-php-fpm-fcgi-ping.php /usr/local/bin/nexshape-fcgi-ping.sh \
+    /usr/local/bin/nexshape-rotate-php-fpm-logs.sh \
     && apt-get update \
     && apt-get install -y --no-install-recommends file libfcgi-bin \
     && nexshape-validate-build-arch.sh \
     && nexshape-validate-entrypoint-permissions.sh \
     && nexshape-validate-php-fpm-runtime.sh \
-    && apt-get purge -y file libfcgi-bin \
+    && apt-get purge -y file \
     && apt-get autoremove -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \

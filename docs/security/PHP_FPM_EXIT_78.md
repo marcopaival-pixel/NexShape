@@ -1,4 +1,4 @@
-# PHP-FPM exit 78 — causa raiz e correção
+# PHP-FPM exit 78 — causa raiz, correção e operação
 
 ## Sintoma (staging VPS)
 
@@ -8,54 +8,59 @@ ERROR: failed to post process the configuration
 ERROR: FPM initialization failed
 ```
 
-Container `php` com `ExitCode=78`, reinício contínuo; `web`, `queue`, `scheduler` e `reverb` não sobem (`depends_on: service_healthy`).
+Container `php` com `ExitCode=78`; serviços dependentes não sobem (`depends_on: service_healthy`).
 
 ## Causa raiz
 
-1. A imagem oficial `php:*-fpm` define em `docker.conf`:
+1. Imagem oficial `php:*-fpm`: `docker.conf` define `error_log` / `access.log` → `/proc/self/fd/2`.
+2. Entrypoint NexShape: `root` → `gosu www-data` → `exec php-fpm -F`.
+3. Como **www-data**, o FPM faz `open("/proc/self/fd/2")` e falha (EACCES) em `docker run -d` sem TTY.
+4. `php-fpm -t` **não** reproduz esse `open()` no arranque do master.
 
-   - `[global] error_log = /proc/self/fd/2`
-   - `[www] access.log = /proc/self/fd/2`
+## Correção de logs
 
-2. O entrypoint NexShape executa como **root**, ajusta volumes (`chown www-data`) e reexecuta com **`gosu www-data`** antes de `exec php-fpm -F`.
+- `zzz-nexshape-fpm-logging.conf` → `storage/logs/php-fpm-{error,access}.log`
+- `ensure_php_fpm_log_files` no entrypoint (ficheiros regulares `660`, owner `www-data`, escrita validada).
 
-3. `php-fpm -t` (teste estático) **não reproduz** o mesmo caminho de código que abre o ficheiro de log no arranque do master.
+## Rotação e retenção (FPM)
 
-4. Com `gosu`, o processo efetivo é **www-data** (UID 82 Alpine). O PHP-FPM tenta `open("/proc/self/fd/2", …)` para `error_log`/`access.log`. O kernel expõe metadados do descritor herdado (pipe do logging Docker) de forma que **`open()` falha com EACCES**, embora `write(2)` no fd 2 ainda funcione para o shell.
+Os logs FPM **não** entram no `max-file` do driver Docker nem na rotação Laravel.
 
-5. Isto manifesta-se sobretudo em **`docker run -d` sem TTY** (produção/staging real), não em `docker run -it` ou apenas `php-fpm -t`.
+| Mecanismo | Descrição |
+|-----------|-----------|
+| `nexshape-rotate-php-fpm-logs.sh` | Rotação por **tamanho** (`PHP_FPM_LOG_MAX_BYTES`, default 10 MiB), **retenção** (`PHP_FPM_LOG_RETAIN`, default 5), **gzip** (`PHP_FPM_LOG_COMPRESS=1`) |
+| Loop no entrypoint | Apenas no serviço `php-fpm`: `PHP_FPM_LOGROTATE_INTERVAL_SEC` (default 3600 s) |
+| Reabertura FPM | `SIGUSR1` ao master após rotação |
 
-`error_log = /dev/stderr` **não resolve**: resolve para o mesmo descritor e o mesmo `open()` falha.
+Variáveis opcionais (Coolify / compose):
 
-## Correção
+- `PHP_FPM_LOG_MAX_BYTES`
+- `PHP_FPM_LOG_RETAIN`
+- `PHP_FPM_LOG_COMPRESS`
+- `PHP_FPM_LOGROTATE_INTERVAL_SEC`
 
-- `docker/production/php/php-fpm.d/zzz-nexshape-fpm-logging.conf` — carregado **depois** de `docker.conf`, redefine:
-
-  - `error_log` → `storage/logs/php-fpm-error.log`
-  - `access.log` → `storage/logs/php-fpm-access.log`
-
-- `docker-entrypoint.sh` — `ensure_php_fpm_log_files` cria os ficheiros com `umask 007` e mode `660` antes de `bootstrap_app`.
-
-- Logs ficam no volume `storage` (já com `json-file` no compose para stdout/stderr de Artisan). Rotação operacional: limite de disco via volume + política de retenção Laravel/`max-file` do driver; ficheiros FPM são pequenos (master + access).
+Teste: `bash docker/production/test-php-fpm-log-rotation.sh <image>`.
 
 ## Regressão automática
 
-| Script | O que valida |
-|--------|----------------|
-| `nexshape-validate-php-fpm-runtime.sh` | Build + `docker run`: entrypoint real, FPM em background, TCP :9000, FastCGI `/ping`, user `www-data`, logs graváveis |
-| `validate-production-php-image.sh` | Acima + contentor **detached sem TTY** 12s estável |
+| Script | Validação |
+|--------|-----------|
+| `nexshape-validate-php-fpm-runtime.sh` | Entrypoint real, root→gosu→www-data, `:9000`, FastCGI `/ping`, OPcache via FPM, logs `660` graváveis por www-data |
+| `validate-production-php-image.sh` | Acima + container **detached** sem TTY |
+| `nexshape-fcgi-ping.sh` | FastCGI real (`cgi-fcgi` em runtime; fallback PHP) |
 
-Reprodução local do bug (imagem **sem** `zzz-nexshape-fpm-logging.conf`):
+`NEXSHAPE_TEST_APP_KEY` sintética (32 bytes, AES-256-CBC): ver `docker/production/nexshape-test-app-key.env`.
 
-```bash
-docker run -d --platform linux/amd64 --init \
-  -e APP_KEY=base64:dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGU= \
-  -e DB_CONNECTION=sqlite -e RUN_MIGRATIONS=false -e OPTIMIZE_ON_START=false \
-  nexshape-production-php:alpine-poc php-fpm -F
-# ExitCode=78, Permission denied em /proc/self/fd/2
-```
+## CI — falha Docker Production Build #49 / #50 (commit a8f4a19)
 
-## VPS — build e validação
+| Job | Etapa | Resultado |
+|-----|-------|-----------|
+| `build` | Build PHP runtime (Debian/trixie) | **OK** |
+| `build` | Validate PHP image (`nexshape-validate-php-fpm-runtime.sh`) | **FALHA** — FastCGI: `libfcgi-bin` removido após build; cliente PHP incompleto; `APP_KEY` de teste com 26 bytes |
+
+Não foi falha de publicação GHCR: o push foi **skipped** porque a validação falhou antes.
+
+## VPS — build Alpine (staging)
 
 ```bash
 cd /path/to/NexShape
@@ -65,13 +70,32 @@ docker build --platform linux/amd64 -f docker/production/Dockerfile.php-alpine \
   --build-arg NEXSHAPE_BUILD_VERSION="alpine-${CODE_SHA}" \
   -t "nexshape-production-php:alpine-${CODE_SHA}" .
 bash docker/production/validate-production-php-image.sh "nexshape-production-php:alpine-${CODE_SHA}"
+bash docker/production/test-php-fpm-log-rotation.sh "nexshape-production-php:alpine-${CODE_SHA}"
 ```
 
-Atualizar `NEXSHAPE_PHP_IMAGE` e allowlist em `docker/staging/validate-compose-config.py`, depois `staging-ops.sh` (checks `/up`, OPcache FPM, `php-fpm -t`).
+Atualizar `NEXSHAPE_PHP_IMAGE` em `docker/.env.staging` e allowlist em `docker/staging/validate-compose-config.py`.
 
-## Rollback (preserva volumes e MySQL)
+```bash
+docker compose -p nexshape-staging-1 \
+  -f docker/compose.staging.yaml \
+  -f docker/compose.staging.network-internal.yaml \
+  --env-file docker/.env.staging \
+  up -d php
+bash docker/staging/staging-ops.sh validate
+```
 
-1. Reverter `NEXSHAPE_PHP_IMAGE` na allowlist anterior (ex. `alpine-d88f7bb`) em `docker/.env.staging`.
-2. `docker compose -f docker/compose.staging.yaml --env-file docker/.env.staging up -d php`
-3. **Não** remover volumes `nexshape-staging-storage` / `nexshape-staging-bootstrap-cache`.
-4. Se a nova tag falhar, o rollback restaura o comportamento anterior (com exit 78 na tag antiga até aplicar esta correção).
+## Rollback (volumes e MySQL preservados)
+
+**Atenção:** `nexshape-production-php:alpine-d88f7bb` e `alpine-64390bf` **ainda reproduzem exit 78** — não restauram PHP-FPM operacional. Rollback só serve para reversão de código/config **após** uma tag corrigida estar em produção na VPS.
+
+```bash
+# 1. Reverter NEXSHAPE_PHP_IMAGE em docker/.env.staging para tag anterior permitida
+# 2. Subir apenas php (projeto e overrides obrigatórios):
+docker compose -p nexshape-staging-1 \
+  -f docker/compose.staging.yaml \
+  -f docker/compose.staging.network-internal.yaml \
+  --env-file docker/.env.staging \
+  up -d php
+```
+
+Não remover volumes `nexshape-staging-1-storage` / `nexshape-staging-1-bootstrap-cache`.

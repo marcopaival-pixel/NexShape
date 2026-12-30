@@ -11,6 +11,10 @@ SCRIPTS=(
     docker/production/validate-build-arch.sh
     docker/production/validate-entrypoint-permissions.sh
     docker/production/validate-php-fpm-runtime.sh
+    docker/production/nexshape-validate-test-app-key.sh
+    docker/production/nexshape-fcgi-ping.sh
+    docker/production/nexshape-rotate-php-fpm-logs.sh
+    docker/production/test-php-fpm-log-rotation.sh
     docker/production/validate-production-php-image.sh
     docker/production/scan-production-images.sh
     docker/production/docker-entrypoint.sh

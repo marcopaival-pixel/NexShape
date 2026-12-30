@@ -4,7 +4,7 @@
 set -euo pipefail
 
 IMAGE="${1:?image ref required}"
-TEST_APP_KEY="${NEXSHAPE_TEST_APP_KEY:-base64:dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGU=}"
+TEST_APP_KEY="${NEXSHAPE_TEST_APP_KEY:-base64:2fl+KtvkdphvQyEfm3rpsGEHFVlY2oWdt0X45N5AaxE=}"
 
 cid="$(docker run -d --platform linux/amd64 --init \
     -e APP_KEY="$TEST_APP_KEY" \
