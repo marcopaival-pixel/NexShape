@@ -16,6 +16,43 @@ echo OK syntax
 echo "==> python unit homolog_validate_lib"
 python3 "${ROOT}/docker/staging/test_homolog_validate_lib.py"
 
+run_busybox_asset_glob_test() {
+    if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+        echo "SKIP: docker indisponível (BusyBox Ash)"
+        return 0
+    fi
+    echo "==> POSIX sh listagem assets (BusyBox Ash, padrão do validador)"
+    docker run --rm --entrypoint sh alpine:3.20 -c '
+        set -eu
+        base=/var/www/html/public/build
+        assets="${base}/assets"
+        mkdir -p "$assets"
+        printf "%s" "//a" >"${assets}/a.js"
+        found=0
+        for f in "${assets}"/*.js; do
+            [ -f "$f" ] || continue
+            found=1
+            echo "${f#${base}/}"
+        done
+        [ "$found" -eq 1 ]
+    '
+    docker run --rm --entrypoint sh alpine:3.20 -c '
+        set -eu
+        base=/var/www/html/public/build
+        assets="${base}/assets"
+        mkdir -p "$assets"
+        listed=0
+        for f in "${assets}"/*.js; do
+            [ -f "$f" ] || continue
+            listed=1
+        done
+        [ "$listed" -eq 0 ]
+    '
+    echo OK busybox ash asset glob
+}
+
+run_busybox_asset_glob_test
+
 if [ ! -d "$FIXTURE" ]; then
     echo "FATAL: fixture ausente: $FIXTURE" >&2
     exit 1
@@ -316,38 +353,5 @@ if ! printf '%s' "$out" | grep -q 'VITE_REVERB_PORT/wssPort incorretos'; then
     exit 1
 fi
 echo "OK reverb rc=11 funcional"
-
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-    echo "==> POSIX sh listagem assets (BusyBox Ash, padrão do validador)"
-    docker run --rm --entrypoint sh alpine:3.20 -c '
-        set -eu
-        base=/var/www/html/public/build
-        assets="${base}/assets"
-        mkdir -p "$assets"
-        printf "%s" "//a" >"${assets}/a.js"
-        found=0
-        for f in "${assets}"/*.js; do
-            [ -f "$f" ] || continue
-            found=1
-            echo "${f#${base}/}"
-        done
-        [ "$found" -eq 1 ]
-    '
-    docker run --rm --entrypoint sh alpine:3.20 -c '
-        set -eu
-        base=/var/www/html/public/build
-        assets="${base}/assets"
-        mkdir -p "$assets"
-        listed=0
-        for f in "${assets}"/*.js; do
-            [ -f "$f" ] || continue
-            listed=1
-        done
-        [ "$listed" -eq 0 ]
-    '
-    echo OK busybox ash asset glob
-else
-    echo "SKIP: docker indisponível (BusyBox Ash)"
-fi
 
 echo "OK: test-staging-homolog-validate"
