@@ -53,7 +53,8 @@ run_step() {
 run_scan_step() {
     echo "==> [INÍCIO] Grype/Trivy/SBOM — PHP+Web, policy Strict (falha operacional ≠ reprovação CVE)"
     set +e
-    scan_main
+    # scan_main termina com exit (não return) — subshell preserva logs e código abaixo.
+    ( scan_main )
     local rc=$?
     set -e
     case "$rc" in
