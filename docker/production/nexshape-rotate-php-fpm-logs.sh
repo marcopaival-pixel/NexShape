@@ -20,13 +20,19 @@ fpm_master_pid() {
         echo "$PHP_FPM_MASTER_PID"
         return 0
     fi
-    for p in $(ps | awk '/php-fpm/ && !/grep/ {print $1}'); do
-        if [ -r "/proc/$p/status" ] && grep -q '^PPid:[[:space:]]*1' "/proc/$p/status" 2>/dev/null; then
-            echo "$p"
-            return 0
-        fi
+    for p in /proc/[0-9]*; do
+        [ -r "$p/comm" ] || continue
+        comm="$(cat "$p/comm" 2>/dev/null || true)"
+        [ "$comm" = "php-fpm" ] || continue
+        cmdline="$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null || true)"
+        case "$cmdline" in
+            *"master process"*|*"php-fpm -F"*|*"php-fpm: master"*)
+                echo "${p#/proc/}"
+                return 0
+                ;;
+        esac
     done
-    ps | awk '/php-fpm: master/ {print $1; exit}'
+    return 1
 }
 
 reopen_fpm_logs() {

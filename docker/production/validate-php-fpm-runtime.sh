@@ -86,13 +86,20 @@ fi
 [ -n "$eff_uid" ] || fail "cannot read php-fpm master uid from /proc/$FPM_PID"
 [ "$eff_uid" = "$www_uid" ] || fail "php-fpm master uid=$eff_uid expected www-data=$www_uid"
 
-sleep 2
-worker_uid="$(ps | awk '/php-fpm: pool www/ {print $1; exit}')"
-if [ -z "$worker_uid" ]; then
-    worker_uid="$(ps | awk '/php-fpm/ && !/master/ {print $1; exit}')"
-fi
-if [ -n "$worker_uid" ] && [ -r "/proc/$worker_uid/status" ]; then
-    wuid="$(awk '/^Uid:/{print $2}' "/proc/$worker_uid/status" 2>/dev/null || true)"
+worker_pid=""
+for p in /proc/[0-9]*; do
+    [ -r "$p/comm" ] || continue
+    [ "$(cat "$p/comm" 2>/dev/null || true)" = "php-fpm" ] || continue
+    cmdline="$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null || true)"
+    case "$cmdline" in
+        *"pool www"*|*"pool "*)
+            worker_pid="${p#/proc/}"
+            break
+            ;;
+    esac
+done
+if [ -n "$worker_pid" ] && [ -r "/proc/$worker_pid/status" ]; then
+    wuid="$(awk '/^Uid:/{print $2}' "/proc/$worker_pid/status" 2>/dev/null || true)"
     [ "$wuid" = "$www_uid" ] || fail "php-fpm worker uid=${wuid:-?} expected $www_uid"
 fi
 
