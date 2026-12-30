@@ -13,6 +13,8 @@
         </testsuite>
         <testsuite name="MySQL-Migrations">
             <file>tests/Feature/MysqlMigrationChainTest.php</file>
+            <file>tests/Unit/Seeding/PlanSeederIdempotencyTest.php</file>
+            <file>tests/Unit/Seeding/ConfigurationCenterSeederTest.php</file>
         </testsuite>
     </testsuites>
     <php>

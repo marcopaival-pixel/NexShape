@@ -5,10 +5,14 @@ on:
     branches: [main, homologacao, develop]
     paths:
       - 'backend/**'
+      - 'docker/staging/**'
+      - 'docker/env.staging.example'
       - '.github/workflows/backend-ci.yml'
   pull_request:
     paths:
       - 'backend/**'
+      - 'docker/staging/**'
+      - 'docker/env.staging.example'
       - '.github/workflows/backend-ci.yml'
 
 defaults:
@@ -68,10 +72,31 @@ jobs:
           php artisan migrate --force
           php artisan migrate:status
 
+      - name: Assert 263 migrations and 221 tables (MySQL 8.4)
+        run: |
+          MIG_FILES=$(find database/migrations -name '*.php' | wc -l | tr -d ' ')
+          test "$MIG_FILES" = "263"
+          MIG_ROWS=$(mysql -h 127.0.0.1 -uroot -proot -Nse "SELECT COUNT(*) FROM nexshape_ci.migrations")
+          test "$MIG_ROWS" = "263"
+          TABLES=$(mysql -h 127.0.0.1 -uroot -proot -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='nexshape_ci'")
+          test "$TABLES" = "221"
+
       - name: MySQL migration regression tests
         env:
           NEXSHAPE_REQUIRE_MYSQL_TESTS: '1'
         run: vendor/bin/phpunit --testsuite=MySQL-Migrations
+
+      - name: Seeder, catalog and Finance Hub tests (MySQL)
+        env:
+          NEXSHAPE_REQUIRE_MYSQL_TESTS: '1'
+        run: |
+          vendor/bin/phpunit \
+            tests/Unit/Seeding/PlanSeederIdempotencyTest.php \
+            tests/Unit/FinanceHub \
+            tests/Unit/Catalog \
+            tests/Unit/Seeding/DemoSeedersGuardTest.php \
+            tests/Unit/Seeding/SeederEnvironmentGuardTest.php \
+            tests/Feature/FinanceHubApiTest.php
 
   test:
     runs-on: ubuntu-latest
@@ -100,6 +125,13 @@ jobs:
       - name: Composer security audit
         continue-on-error: true
         run: composer audit --no-dev
+
+  staging-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Staging ops guards and compose validator
+        run: bash docker/staging/test-staging-ops.sh
 
   frontend-build:
     runs-on: ubuntu-latest

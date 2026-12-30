@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Goal;
 use App\Models\User;
 use App\Models\Payment;
+use App\Services\FinanceHub\FinanceHubEligibilityService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 
@@ -23,7 +24,8 @@ class GoalController extends Controller
             if ($goal->is_active) {
                 switch ($goal->type) {
                     case 'revenue':
-                        $goal->current_value = Payment::where('status', 'paid')
+                        $goal->current_value = app(FinanceHubEligibilityService::class)
+                            ->scopeEligiblePayments(Payment::query()->where('status', 'paid'))
                             ->whereBetween('updated_at', [$goal->start_date, $goal->end_date])
                             ->sum('amount');
                         break;

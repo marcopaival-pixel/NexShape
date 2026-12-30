@@ -12,6 +12,7 @@ class AiCreditPackage extends Model
     protected $table = 'ai_credits_packages';
 
     protected $fillable = [
+        'code',
         'name',
         'credits',
         'price',

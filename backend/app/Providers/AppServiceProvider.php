@@ -171,6 +171,8 @@ class AppServiceProvider extends ServiceProvider
         $auditObserver = \App\Observers\CriticalModelAuditObserver::class;
         \App\Models\User::observe($auditObserver);
         \App\Models\Payment::observe($auditObserver);
+        \App\Models\Payment::observe(\App\Observers\FinanceHubEligibilityObserver::class);
+        \App\Models\PaymentWebhookLog::observe(\App\Observers\FinanceHubEligibilityObserver::class);
         \App\Models\Clinic::observe($auditObserver);
     }
 }

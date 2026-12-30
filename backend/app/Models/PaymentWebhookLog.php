@@ -13,6 +13,8 @@ class PaymentWebhookLog extends Model
         'gateway',
         'event_type',
         'external_id',
+        'is_synthetic',
+        'finance_hub_eligible',
         'payload',
         'headers',
         'status_code',
@@ -23,6 +25,8 @@ class PaymentWebhookLog extends Model
     ];
 
     protected $casts = [
+        'is_synthetic' => 'boolean',
+        'finance_hub_eligible' => 'boolean',
         'payload' => 'array',
         'headers' => 'array',
         'processing_time' => 'float',

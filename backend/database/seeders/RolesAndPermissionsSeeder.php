@@ -10,7 +10,6 @@ class RolesAndPermissionsSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Criar Permissões Básicas
         $permissions = [
             ['name' => 'admin.access', 'label' => 'Acesso ao Painel Admin'],
             ['name' => 'portal.access', 'label' => 'Acesso ao Portal Usuário'],
@@ -35,10 +34,27 @@ class RolesAndPermissionsSeeder extends Seeder
         ];
 
         foreach ($permissions as $p) {
-            Permission::firstOrCreate(['name' => $p['name']], $p);
+            Permission::updateOrCreate(['name' => $p['name']], $p);
         }
 
-        // 2. Criar Perfis (Roles)
+        $permissionIds = fn (array $names) => Permission::query()->whereIn('name', $names)->pluck('id');
+
+        $desPermissions = $permissionIds([
+            'admin.access',
+            'portal.access',
+            'support.access',
+            'configuration-center.access',
+            'users.view',
+            'users.edit',
+            'training.manage',
+            'pdf.templates.manage',
+            'pdf.documents.generate',
+            'pdf.history.view',
+            'pdf.document.sign',
+            'pdf.integrations.view',
+            'pdf.delivery.email',
+        ]);
+
         $roles = [
             [
                 'name' => 'admin',
@@ -50,7 +66,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'name' => 'manager',
                 'label' => 'Administrador da Clínica',
                 'description' => 'Gestão operacional, usuários e configurações da clínica',
-                'permissions' => Permission::whereIn('name', [
+                'permissions' => $permissionIds([
                     'admin.access',
                     'configuration-center.access',
                     'users.view',
@@ -63,13 +79,13 @@ class RolesAndPermissionsSeeder extends Seeder
                     'pdf.delivery.whatsapp',
                     'pdf.companies.manage',
                     'pdf.integrations.view',
-                ])->pluck('id'),
+                ]),
             ],
             [
                 'name' => 'instructor',
                 'label' => 'Instrutor',
                 'description' => 'Treinos, alunos e emissão / assinatura de PDFs',
-                'permissions' => Permission::whereIn('name', [
+                'permissions' => $permissionIds([
                     'admin.access',
                     'portal.access',
                     'training.manage',
@@ -77,13 +93,13 @@ class RolesAndPermissionsSeeder extends Seeder
                     'pdf.documents.generate',
                     'pdf.document.sign',
                     'pdf.history.view',
-                ])->pluck('id'),
+                ]),
             ],
             [
                 'name' => 'professional',
                 'label' => 'Profissional',
                 'description' => 'Gerenciamento de pacientes, treinos e avaliações',
-                'permissions' => Permission::whereIn('name', [
+                'permissions' => $permissionIds([
                     'admin.access',
                     'portal.access',
                     'training.manage',
@@ -91,19 +107,19 @@ class RolesAndPermissionsSeeder extends Seeder
                     'pdf.documents.generate',
                     'pdf.document.sign',
                     'pdf.history.view',
-                ])->pluck('id'),
+                ]),
             ],
             [
                 'name' => 'aluno',
                 'label' => 'Aluno',
                 'description' => 'Perfil básico de acesso à plataforma',
-                'permissions' => Permission::whereIn('name', ['portal.access'])->pluck('id'),
+                'permissions' => $permissionIds(['portal.access']),
             ],
             [
                 'name' => 'receptionist',
                 'label' => 'Recepcionista / Atendente',
                 'description' => 'Atendimento, cadastro de alunos e presença',
-                'permissions' => Permission::whereIn('name', [
+                'permissions' => $permissionIds([
                     'admin.access',
                     'portal.access',
                     'reception.access',
@@ -113,13 +129,13 @@ class RolesAndPermissionsSeeder extends Seeder
                     'pdf.history.view',
                     'pdf.delivery.email',
                     'pdf.delivery.whatsapp',
-                ])->pluck('id'),
+                ]),
             ],
             [
                 'name' => 'finance',
                 'label' => 'Financeiro',
                 'description' => 'Acesso a relatórios financeiros e cobranças',
-                'permissions' => Permission::whereIn('name', [
+                'permissions' => $permissionIds([
                     'admin.access',
                     'portal.access',
                     'finance.access',
@@ -127,13 +143,13 @@ class RolesAndPermissionsSeeder extends Seeder
                     'pdf.documents.generate',
                     'pdf.history.view',
                     'pdf.delivery.email',
-                ])->pluck('id'),
+                ]),
             ],
             [
                 'name' => 'supervisor',
                 'label' => 'Supervisor',
                 'description' => 'Supervisão operacional (alinhado ao gerente)',
-                'permissions' => Permission::whereIn('name', [
+                'permissions' => $permissionIds([
                     'admin.access',
                     'users.view',
                     'pdf.templates.manage',
@@ -145,28 +161,46 @@ class RolesAndPermissionsSeeder extends Seeder
                     'pdf.delivery.whatsapp',
                     'pdf.companies.manage',
                     'pdf.integrations.view',
-                ])->pluck('id'),
+                ]),
             ],
             [
                 'name' => 'representative',
                 'label' => 'Representante',
                 'description' => 'Parceiro comercial com foco em indicação e comissões',
-                'permissions' => Permission::whereIn('name', [
+                'permissions' => $permissionIds([
                     'admin.access',
                     'portal.access',
-                ])->pluck('id'),
+                ]),
             ],
             [
                 'name' => 'paciente',
                 'label' => 'Paciente',
                 'description' => 'Acesso ao portal do paciente e acompanhamento',
-                'permissions' => Permission::whereIn('name', ['portal.access'])->pluck('id'),
+                'permissions' => $permissionIds(['portal.access']),
             ],
             [
                 'name' => 'des',
                 'label' => 'DES',
-                'description' => 'Perfil de Desenvolvedor / Suporte Técnico',
-                'permissions' => Permission::all()->pluck('id'), // Full access like admin
+                'description' => 'Desenvolvimento / suporte técnico (privilégios limitados)',
+                'permissions' => $desPermissions,
+            ],
+            [
+                'name' => 'personal',
+                'label' => 'Personal Trainer',
+                'description' => 'Profissional de educação física — gerencia alunos, treinos e avaliações individuais.',
+                'permissions' => $permissionIds(['portal.access', 'training.manage', 'users.view']),
+            ],
+            [
+                'name' => 'nutricionista',
+                'label' => 'Nutricionista',
+                'description' => 'Profissional de nutrição — gerencia pacientes, dietas e acompanhamento nutricional.',
+                'permissions' => $permissionIds(['portal.access', 'training.manage', 'users.view']),
+            ],
+            [
+                'name' => 'academia',
+                'label' => 'Academia / Estúdio',
+                'description' => 'Empresa B2B com múltiplos alunos e colaboradores vinculados.',
+                'permissions' => $permissionIds(['portal.access', 'admin.access', 'users.view']),
             ],
         ];
 
@@ -175,7 +209,7 @@ class RolesAndPermissionsSeeder extends Seeder
             unset($r['permissions']);
 
             $role = Role::updateOrCreate(['name' => $r['name']], $r);
-            $role->permissions()->sync($rolePermissions);
+            $role->permissions()->syncWithoutDetaching($rolePermissions);
         }
     }
 }

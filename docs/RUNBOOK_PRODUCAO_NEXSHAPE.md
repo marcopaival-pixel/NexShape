@@ -105,23 +105,38 @@ Conferir também:
 - [ ] `SENTRY_LARAVEL_DSN`, se usado
 - [ ] `REDIS_*`, se filas/cache usarem Redis
 
-## 6. Rodar Migrations e Seeders
+## 6. Rodar Migrations e Catálogo Estrutural
 
-Executar:
+Executar migrations:
 
 ```bash
 php artisan migrate --force
-php artisan db:seed --class=AiGovernanceSeeder --force
 ```
 
-O seeder `AiGovernanceSeeder` é obrigatório para registrar:
+**Não** executar `DatabaseSeeder` em produção (contém bootstrap de homologação e usuário master).
 
-- agentes de IA ativos;
-- rotas de funcionalidades de IA;
-- auditor de segurança de prescrições;
-- rotas de treino, nutrição, evolução, chat e Smart Stack.
+Catálogo mínimo idempotente (exercícios, nutrientes, RBAC, planos, menus, IA governança):
 
-Sem esse seeder, chamadas de IA podem falhar por agente ou feature não registrada.
+```bash
+# Simulação (sem gravar)
+php artisan app:catalog:seed --dry-run
+
+# Aplicar em produção (requer confirmação explícita)
+php artisan app:catalog:seed --force
+```
+
+O `ProductionCatalogSeeder` **não** inclui: usuários fictícios, empresas demo, webhooks/pagamentos simulados, módulos de treino `demo-onboarding-*`.
+
+Após o catálogo, configurar `MASTER_USER_PASSWORD` e criar o administrador via painel ou `MasterUserSeeder` pontual (uma vez), nunca com senha em Git.
+
+Variáveis Finance Hub: `FINANCE_HUB_READ_TOKEN` e, se necessário em homologação sandbox, `FINANCE_HUB_EXPORT_SANDBOX=false` (padrão — pagamentos `live_mode:false` não entram no pull).
+
+Após migrations que introduzem `finance_hub_eligible` / `data_origin`:
+
+```bash
+php artisan finance:reclassify-payments
+php artisan finance:reclassify-payments --apply --webhooks
+```
 
 ## 7. Otimizar Cache Laravel
 

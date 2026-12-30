@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Support\Seeding\SeederEnvironment;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -13,19 +13,18 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(AiGovernanceSeeder::class);
-        $this->call(RolesAndPermissionsSeeder::class);
-        $this->call(AcademyCompanySeeder::class);
-        $this->call(MasterUserSeeder::class);
-        $this->call(TrainingSeeder::class);
-        $this->call(MuscleSeeder::class);
+        $this->call(HomologCatalogSeeder::class);
 
-        // User::factory(10)->create();
+        if (SeederEnvironment::allowsSyntheticQaSeeders()) {
+            $this->call(TrainingDemoSeeder::class);
+        }
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        if (SeederEnvironment::appEnv() === 'local') {
+            User::factory()->create([
+                'name' => 'Test User',
+                'email' => 'test@example.com',
+            ]);
+        }
 
         $adminEmail = strtolower(trim((string) env('ADMIN_EMAIL', '')));
         if ($adminEmail !== '') {

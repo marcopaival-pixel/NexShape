@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Support\Catalog;
+
+/**
+ * Catálogo oficial NexShape (somente leitura na seed — sem URLs externas obrigatórias).
+ */
+final class ExerciseCatalogDefinitions
+{
+    /**
+     * @return list<array{
+     *     catalog_code: string,
+     *     name: string,
+     *     muscle_group: string,
+     *     equipment: string,
+     *     difficulty: string,
+     *     instructions: string,
+     *     muscles: list<string>
+     * }>
+     */
+    public static function entries(): array
+    {
+        return [
+            [
+                'catalog_code' => 'supino_reto_barra',
+                'name' => 'Supino Reto com Barra',
+                'muscle_group' => 'Peito',
+                'equipment' => 'Barra',
+                'difficulty' => 'intermediate',
+                'instructions' => 'Exercício básico multiarticular para peitoral maior. Desça a barra até a linha do peito com escápulas retraídas.',
+                'muscles' => ['Peitoral Médio', 'Tríceps Braquial', 'Deltoide Anterior'],
+            ],
+            [
+                'catalog_code' => 'supino_inclinado_halteres',
+                'name' => 'Supino Inclinado com Halteres',
+                'muscle_group' => 'Peito',
+                'equipment' => 'Halteres',
+                'difficulty' => 'intermediate',
+                'instructions' => 'Foco na porção superior do peitoral. Banco entre 30° e 45°.',
+                'muscles' => ['Peitoral Superior', 'Tríceps Braquial', 'Deltoide Anterior'],
+            ],
+            [
+                'catalog_code' => 'crucifixo_reto_halteres',
+                'name' => 'Crucifixo Reto',
+                'muscle_group' => 'Peito',
+                'equipment' => 'Halteres',
+                'difficulty' => 'beginner',
+                'instructions' => 'Isolamento de peitoral com leve flexão de cotovelos constante.',
+                'muscles' => ['Peitoral Médio'],
+            ],
+            [
+                'catalog_code' => 'crossover_polia_alta',
+                'name' => 'Crossover Polia Alta',
+                'muscle_group' => 'Peito',
+                'equipment' => 'Polia',
+                'difficulty' => 'intermediate',
+                'instructions' => 'Cruze as mãos à frente do peito mantendo tensão contínua.',
+                'muscles' => ['Peitoral Médio', 'Peitoral Inferior'],
+            ],
+            [
+                'catalog_code' => 'levantamento_terra',
+                'name' => 'Levantamento Terra',
+                'muscle_group' => 'Costas',
+                'equipment' => 'Barra',
+                'difficulty' => 'advanced',
+                'instructions' => 'Força total de cadeia posterior. Coluna neutra e barra próxima ao corpo.',
+                'muscles' => ['Eretores da Espinha', 'Bíceps Femoral', 'Glúteo Maior', 'Trapézio Superior'],
+            ],
+            [
+                'catalog_code' => 'puxada_pulley_frente',
+                'name' => 'Puxada Pulley Frente',
+                'muscle_group' => 'Costas',
+                'equipment' => 'Máquina',
+                'difficulty' => 'beginner',
+                'instructions' => 'Puxe a barra em direção ao peito superior com cotovelos para baixo.',
+                'muscles' => ['Latíssimo do Dorso', 'Bíceps Braquial'],
+            ],
+            [
+                'catalog_code' => 'remada_curvada_barra',
+                'name' => 'Remada Curvada com Barra',
+                'muscle_group' => 'Costas',
+                'equipment' => 'Barra',
+                'difficulty' => 'intermediate',
+                'instructions' => 'Tronco inclinado, puxe a barra em direção ao umbigo.',
+                'muscles' => ['Latíssimo do Dorso', 'Bíceps Braquial', 'Eretores da Espinha'],
+            ],
+            [
+                'catalog_code' => 'remada_unilateral_halter',
+                'name' => 'Remada Unilateral (Serrote)',
+                'muscle_group' => 'Costas',
+                'equipment' => 'Halteres',
+                'difficulty' => 'beginner',
+                'instructions' => 'Apoie o joelho no banco e puxe o halter em direção ao quadril.',
+                'muscles' => ['Latíssimo do Dorso', 'Bíceps Braquial'],
+            ],
+            [
+                'catalog_code' => 'agachamento_livre',
+                'name' => 'Agachamento Livre',
+                'muscle_group' => 'Pernas',
+                'equipment' => 'Barra',
+                'difficulty' => 'advanced',
+                'instructions' => 'Pés na largura dos ombros, descida controlada até paralelo ou abaixo.',
+                'muscles' => ['Reto Femoral', 'Vasto Lateral', 'Glúteo Maior', 'Bíceps Femoral'],
+            ],
+            [
+                'catalog_code' => 'leg_press_45',
+                'name' => 'Leg Press 45º',
+                'muscle_group' => 'Pernas',
+                'equipment' => 'Máquina',
+                'difficulty' => 'beginner',
+                'instructions' => 'Pés na plataforma na largura dos ombros; não travar joelhos no topo.',
+                'muscles' => ['Vasto Lateral', 'Glúteo Maior'],
+            ],
+            [
+                'catalog_code' => 'cadeira_extensora',
+                'name' => 'Cadeira Extensora',
+                'muscle_group' => 'Pernas',
+                'equipment' => 'Máquina',
+                'difficulty' => 'beginner',
+                'instructions' => 'Extensão controlada de joelhos sem hiperestender.',
+                'muscles' => ['Reto Femoral', 'Vasto Medial'],
+            ],
+            [
+                'catalog_code' => 'mesa_flexora',
+                'name' => 'Mesa Flexora',
+                'muscle_group' => 'Pernas',
+                'equipment' => 'Máquina',
+                'difficulty' => 'beginner',
+                'instructions' => 'Flexão de joelhos sem elevar o quadril do banco.',
+                'muscles' => ['Bíceps Femoral', 'Semitendíneo'],
+            ],
+            [
+                'catalog_code' => 'elevacao_panturrilha_pe',
+                'name' => 'Elevação de Panturrilha em Pé',
+                'muscle_group' => 'Pernas',
+                'equipment' => 'Máquina',
+                'difficulty' => 'beginner',
+                'instructions' => 'Amplitude completa com pausa de 1s no topo.',
+                'muscles' => ['Gastrocnêmio', 'Sóleo'],
+            ],
+            [
+                'catalog_code' => 'desenvolvimento_halteres',
+                'name' => 'Desenvolvimento com Halteres',
+                'muscle_group' => 'Ombros',
+                'equipment' => 'Halteres',
+                'difficulty' => 'intermediate',
+                'instructions' => 'Empurre os halteres acima da cabeça sem hiperextender cotovelos.',
+                'muscles' => ['Deltoide Anterior', 'Deltoide Lateral', 'Tríceps Braquial'],
+            ],
+            [
+                'catalog_code' => 'elevacao_lateral_halteres',
+                'name' => 'Elevação Lateral',
+                'muscle_group' => 'Ombros',
+                'equipment' => 'Halteres',
+                'difficulty' => 'beginner',
+                'instructions' => 'Eleve até a linha dos ombros com cotovelos levemente flexionados.',
+                'muscles' => ['Deltoide Lateral'],
+            ],
+            [
+                'catalog_code' => 'encolhimento_ombros',
+                'name' => 'Encolhimento de Ombros',
+                'muscle_group' => 'Ombros',
+                'equipment' => 'Halteres',
+                'difficulty' => 'beginner',
+                'instructions' => 'Eleve os ombros em direção às orelhas sem rotacionar.',
+                'muscles' => ['Trapézio Superior'],
+            ],
+            [
+                'catalog_code' => 'rosca_direta_barra_w',
+                'name' => 'Rosca Direta com Barra W',
+                'muscle_group' => 'Braços',
+                'equipment' => 'Barra',
+                'difficulty' => 'beginner',
+                'instructions' => 'Cotovelos fixos ao lado do tronco durante a flexão.',
+                'muscles' => ['Bíceps Braquial'],
+            ],
+            [
+                'catalog_code' => 'rosca_martelo',
+                'name' => 'Rosca Martelo',
+                'muscle_group' => 'Braços',
+                'equipment' => 'Halteres',
+                'difficulty' => 'beginner',
+                'instructions' => 'Pegada neutra; foco em braquial e antebraço.',
+                'muscles' => ['Bíceps Braquial', 'Braquiorradial'],
+            ],
+            [
+                'catalog_code' => 'triceps_pulley_corda',
+                'name' => 'Tríceps Pulley (Corda)',
+                'muscle_group' => 'Braços',
+                'equipment' => 'Polia',
+                'difficulty' => 'beginner',
+                'instructions' => 'Estenda os cotovelos mantendo o tronco estável.',
+                'muscles' => ['Tríceps Braquial'],
+            ],
+            [
+                'catalog_code' => 'triceps_testa_barra',
+                'name' => 'Tríceps Testa',
+                'muscle_group' => 'Braços',
+                'equipment' => 'Barra',
+                'difficulty' => 'intermediate',
+                'instructions' => 'Flexione apenas os cotovelos; barra desce em direção à testa.',
+                'muscles' => ['Tríceps Braquial'],
+            ],
+        ];
+    }
+}

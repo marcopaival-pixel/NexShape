@@ -2,85 +2,85 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use App\Models\AcademyCompany;
+use App\Models\User;
+use App\Support\Seeding\SeederEnvironment;
+use Database\Seeders\Concerns\GuardsSeederEnvironment;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
+/**
+ * Cenário multi-tenant para testes de isolamento (C2) — não executar em produção.
+ */
 class TenantSecurityTestSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
+    use GuardsSeederEnvironment;
+
     public function run(): void
     {
-        // 1. Criar Clínicas de Teste
+        $this->abortIfProduction();
+        $this->abortUnlessQaEnvironment();
+
+        $qaPassword = SeederEnvironment::syntheticUserPassword('TENANT_TEST_USER_PASSWORD');
+
         $clinicaAlpha = AcademyCompany::updateOrCreate(
             ['slug' => 'clinica-alpha'],
             [
-                'name' => 'Clínica Alpha - Unidade Norte',
-                'uuid' => \Str::uuid(),
+                'name' => 'Clínica Alpha - Unidade Norte [SYNTHETIC]',
                 'is_active' => true,
             ]
         );
+        if (! $clinicaAlpha->uuid) {
+            $clinicaAlpha->uuid = (string) Str::uuid();
+            $clinicaAlpha->save();
+        }
 
         $clinicaBeta = AcademyCompany::updateOrCreate(
             ['slug' => 'clinica-beta'],
             [
-                'name' => 'Clínica Beta - Unidade Sul',
-                'uuid' => \Str::uuid(),
+                'name' => 'Clínica Beta - Unidade Sul [SYNTHETIC]',
                 'is_active' => true,
             ]
         );
+        if (! $clinicaBeta->uuid) {
+            $clinicaBeta->uuid = (string) Str::uuid();
+            $clinicaBeta->save();
+        }
 
-        // 2. Criar Usuários (Profissional, Pacientes, Aluno)
         $users = [
-            [
-                'email' => 'pro@test.com',
-                'name' => 'Dr. João Silva',
-                'role' => 'professional'
-            ],
-            [
-                'email' => 'pac@test.com',
-                'name' => 'Maria Souza (Multi-Clínica)',
-                'role' => 'paciente'
-            ],
-            [
-                'email' => 'jose@test.com',
-                'name' => 'José Santos (Apenas Alpha)',
-                'role' => 'paciente'
-            ],
-            [
-                'email' => 'aluno@test.com',
-                'name' => 'Carlos Aluno (Sem Clínica)',
-                'role' => 'aluno'
-            ],
+            ['email' => 'pro@test.com', 'name' => 'Dr. João Silva [SYNTHETIC]', 'role' => 'professional'],
+            ['email' => 'pac@test.com', 'name' => 'Maria Souza (Multi-Clínica) [SYNTHETIC]', 'role' => 'paciente'],
+            ['email' => 'jose@test.com', 'name' => 'José Santos (Apenas Alpha) [SYNTHETIC]', 'role' => 'paciente'],
+            ['email' => 'aluno@test.com', 'name' => 'Carlos Aluno (Sem Clínica) [SYNTHETIC]', 'role' => 'aluno'],
         ];
 
         $createdUsers = [];
 
         foreach ($users as $userData) {
-            $existingId = \DB::table('users')->where('email', $userData['email'])->value('id');
-            
-            $data = [
-                'name' => $userData['name'],
-                'uuid' => \Str::uuid(),
-                'password_hash' => \Hash::make('123456'),
-                'status' => 'active',
-                'email_verified_at' => now(),
-                'registration_approval_status' => 'approved',
-                'updated_at' => now(),
-            ];
+            $user = User::query()->where('email', $userData['email'])->first();
 
-            if ($existingId) {
-                \DB::table('users')->where('id', $existingId)->update($data);
-                $userId = $existingId;
+            if (! $user) {
+                $user = new User([
+                    'email' => $userData['email'],
+                    'name' => $userData['name'],
+                    'uuid' => (string) Str::uuid(),
+                    'status' => 'active',
+                    'email_verified_at' => now(),
+                    'registration_approval_status' => 'approved',
+                ]);
+                $user->setPlainPassword($qaPassword, SeederEnvironment::appEnv() !== 'local');
             } else {
-                $data['email'] = $userData['email'];
-                $data['created_at'] = now();
-                $userId = \DB::table('users')->insertGetId($data);
+                $user->name = $userData['name'];
+                if (! $user->uuid) {
+                    $user->uuid = (string) Str::uuid();
+                }
+                $user->status = $user->status ?: 'active';
+                $user->email_verified_at = $user->email_verified_at ?? now();
+                $user->registration_approval_status = $user->registration_approval_status ?: 'approved';
+                $user->save();
             }
 
-            $user = User::find($userId);
             $user->assignRole($userData['role']);
             $createdUsers[$userData['email']] = $user;
         }
@@ -89,68 +89,87 @@ class TenantSecurityTestSeeder extends Seeder
         $maria = $createdUsers['pac@test.com'];
         $jose = $createdUsers['jose@test.com'];
 
-        // 3. Criar Vínculos (Multi-tenant M:N)
-        
-        // Dr. João trabalha em ambas
         $this->linkUserToClinic($profissional, $clinicaAlpha, 'professional');
         $this->linkUserToClinic($profissional, $clinicaBeta, 'professional');
-
-        // Maria é paciente em ambas
         $this->linkUserToClinic($maria, $clinicaAlpha, 'patient');
         $this->linkUserToClinic($maria, $clinicaBeta, 'patient');
-
-        // José é paciente apenas na Alpha
         $this->linkUserToClinic($jose, $clinicaAlpha, 'patient');
 
-        // 4. Criar Dados Clínicos Isolados (Tratamentos)
-        
-        // Maria na Alpha
-        \DB::table('patient_treatment_plans')->insert([
-            'patient_id' => $maria->id,
-            'professional_id' => $profissional->id,
-            'academy_company_id' => $clinicaAlpha->id,
-            'diagnosis' => 'Tratamento Maria na Clínica ALPHA',
-            'care_plan' => 'Fisioterapia 2x por semana',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        // Maria na Beta
-        \DB::table('patient_treatment_plans')->insert([
-            'patient_id' => $maria->id,
-            'professional_id' => $profissional->id,
-            'academy_company_id' => $clinicaBeta->id,
-            'diagnosis' => 'Tratamento Maria na Clínica BETA',
-            'care_plan' => 'Hidroginástica 3x por semana',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        // José na Alpha
-        \DB::table('patient_treatment_plans')->insert([
-            'patient_id' => $jose->id,
-            'professional_id' => $profissional->id,
-            'academy_company_id' => $clinicaAlpha->id,
-            'diagnosis' => 'Tratamento José na Clínica ALPHA',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->upsertTreatmentPlan(
+            $maria->id,
+            $profissional->id,
+            $clinicaAlpha->id,
+            'Tratamento Maria na Clínica ALPHA',
+            'Fisioterapia 2x por semana'
+        );
+        $this->upsertTreatmentPlan(
+            $maria->id,
+            $profissional->id,
+            $clinicaBeta->id,
+            'Tratamento Maria na Clínica BETA',
+            'Hidroginástica 3x por semana'
+        );
+        $this->upsertTreatmentPlan(
+            $jose->id,
+            $profissional->id,
+            $clinicaAlpha->id,
+            'Tratamento José na Clínica ALPHA',
+            null
+        );
     }
 
-    private function linkUserToClinic($user, $clinic, $role)
+    private function linkUserToClinic(User $user, AcademyCompany $clinic, string $role): void
     {
-        \DB::table('clinic_user')->updateOrInsert(
+        $existing = DB::table('clinic_user')
+            ->where('user_id', $user->id)
+            ->where('academy_company_id', $clinic->id)
+            ->where('role', $role)
+            ->first();
+
+        DB::table('clinic_user')->updateOrInsert(
             [
                 'user_id' => $user->id,
                 'academy_company_id' => $clinic->id,
-                'role' => $role
+                'role' => $role,
             ],
             [
-                'uuid' => \Str::uuid(),
+                'uuid' => $existing?->uuid ?? (string) Str::uuid(),
                 'status' => 'active',
-                'created_at' => now(),
+                'created_at' => $existing?->created_at ?? now(),
                 'updated_at' => now(),
             ]
         );
+    }
+
+    private function upsertTreatmentPlan(
+        int $patientId,
+        int $professionalId,
+        int $companyId,
+        string $diagnosis,
+        ?string $carePlan,
+    ): void {
+        $match = [
+            'patient_id' => $patientId,
+            'professional_id' => $professionalId,
+            'academy_company_id' => $companyId,
+            'diagnosis' => $diagnosis,
+        ];
+
+        $existing = DB::table('patient_treatment_plans')->where($match)->first();
+
+        $payload = [
+            'care_plan' => $carePlan,
+            'updated_at' => now(),
+        ];
+
+        if ($existing) {
+            DB::table('patient_treatment_plans')->where('id', $existing->id)->update($payload);
+
+            return;
+        }
+
+        DB::table('patient_treatment_plans')->insert(array_merge($match, $payload, [
+            'created_at' => now(),
+        ]));
     }
 }
