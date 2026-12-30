@@ -43,7 +43,12 @@ prepare_auth
 echo "==> Subindo Traefik descartável"
 docker compose -f "${FIXTURE}/docker-compose.yml" up -d --wait
 
-sleep 2
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    if curl -sS -o /dev/null "http://127.0.0.1:18080/" 2>/dev/null; then
+        break
+    fi
+    sleep 1
+done
 
 echo "==> HTTP → HTTPS redirect"
 code="$(curl_http -H "Host: ${HOST_HDR}" "http://127.0.0.1:18080/up")"
@@ -83,9 +88,9 @@ code="$(curl_http -k -u "${VALID_USER}:${VALID_PASS}" -H "Host: ${HOST_HDR}" "ht
 
 echo "==> Desconexão simulada + reconcile (recreate coolify-proxy)"
 proxy_name="$(docker compose -f "${FIXTURE}/docker-compose.yml" ps --format '{{.Name}}' traefik | head -n1)"
-docker network disconnect nexshape-staging-1-ingress "$proxy_name" 2>/dev/null || true
+docker network disconnect nexshape-staging-1-ingress-disposable "$proxy_name" 2>/dev/null || true
 export NEXSHAPE_COOLIFY_PROXY_CONTAINER="$proxy_name"
-export NEXSHAPE_STAGING_INGRESS_NETWORK="nexshape-staging-1-ingress"
+export NEXSHAPE_STAGING_INGRESS_NETWORK="nexshape-staging-1-ingress-disposable"
 bash "${ROOT}/docker/staging/staging-proxy-network-reconcile.sh"
 
 echo "OK: test-staging-traefik-disposable.sh"
