@@ -62,9 +62,11 @@ Ver `docs/VPS_SCHEDULER_ROLLOUT.md`. **Não** reactivar imagem com `pulse:work` 
 
 ## Rollback
 
-1. Reverter imagem PHP para tag anterior **apenas se** o schedule antigo for aceitável (não recomendado).
-2. Parar scheduler: `docker compose stop scheduler` para alívio imediato.
-3. Restaurar overlay Compose anterior; volumes **intocados**.
+**Não** reactivar imagem com `pulse:work` agendado. Se a nova versão falhar: **`docker compose stop scheduler`** e manter php/queue/mysql/redis/nginx.
+
+1. Restaurar `.env.staging` de backup; volumes e imagens antigas **preservados** (sem prune).
+2. Repor tags anteriores só se comprovado schedule seguro; caso contrário scheduler permanece parado.
+3. Ver `docs/VPS_SCHEDULER_ROLLOUT.md` e `docs/incidents/MYSQL_POST_OOM_RECOVERY.md`.
 
 ## Critérios de fecho na VPS
 

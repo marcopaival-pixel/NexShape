@@ -27,6 +27,7 @@ cd "$REPO_ROOT"
 docker compose -p nexshape-staging-1 \
     -f docker/compose.staging.yaml \
     -f docker/compose.staging.network-internal.yaml \
+    -f docker/compose.staging.resource-limits.yaml \
     --env-file "$ENV_FILE" \
     up -d --no-deps web reverb php queue scheduler
 
@@ -34,6 +35,7 @@ echo "==> 5) config:cache"
 docker compose -p nexshape-staging-1 \
     -f docker/compose.staging.yaml \
     -f docker/compose.staging.network-internal.yaml \
+    -f docker/compose.staging.resource-limits.yaml \
     --env-file "$ENV_FILE" \
     exec -T php php artisan config:cache --no-interaction
 

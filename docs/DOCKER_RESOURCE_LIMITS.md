@@ -28,10 +28,10 @@ Todas as chaves são sobrepostas por variáveis (`SCHEDULER_MEMORY_LIMIT`, `MYSQ
 
 ```bash
 CID=$(docker compose -p nexshape-staging-1 ps -q scheduler)
-docker inspect "$CID" --format '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}'
+bash docker/staging/validate-docker-hostconfig.sh "$CID" 64 512
 ```
 
-Valores esperados: `Memory` ≈ 536870912 (512 MiB), `PidsLimit` = 64.
+Valores esperados: `Memory` ≈ 536870912 (512 MiB), `PidsLimit` = 64, `Init=true` nos workers (scheduler/queue/reverb/pulse).
 
 Validação CI/lab (config efetiva):
 

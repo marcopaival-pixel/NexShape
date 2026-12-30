@@ -3,18 +3,22 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-COMPOSE_FILE="${REPO_ROOT}/docker/compose.staging.yaml"
-COMPOSE_NETWORK_ISOLATION="${REPO_ROOT}/docker/compose.staging.network-internal.yaml"
-COMPOSE_INGRESS_OVERRIDE="${REPO_ROOT}/docker/compose.staging.ingress.yaml"
 CANONICAL_ENV="${REPO_ROOT}/docker/.env.staging"
 ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-$CANONICAL_ENV}"
 PROJECT_NAME="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
 EVIDENCE_DIR="${NEXSHAPE_STAGING_EVIDENCE:-/root/nexshape-security/staging-homolog-$(date +%Y%m%d)}"
 
-COMPOSE=(docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" -f "$COMPOSE_NETWORK_ISOLATION" --env-file "$ENV_FILE")
-if [ "${NEXSHAPE_STAGING_INGRESS:-}" = "1" ]; then
-    COMPOSE+=(-f "$COMPOSE_INGRESS_OVERRIDE")
-fi
+# shellcheck source=docker/staging/staging-compose-lib.sh
+. "$(dirname "$0")/staging-compose-lib.sh"
+export STAGING_REPO_ROOT="$REPO_ROOT"
+export NEXSHAPE_STAGING_PROJECT="$PROJECT_NAME"
+COMPOSE_FILE="$STAGING_COMPOSE_FILE"
+COMPOSE_NETWORK_ISOLATION="$STAGING_COMPOSE_NETWORK_INTERNAL"
+COMPOSE_RESOURCE_LIMITS="$STAGING_COMPOSE_RESOURCE_LIMITS"
+COMPOSE_INGRESS_OVERRIDE="$STAGING_COMPOSE_INGRESS"
+
+staging_compose_build_cmd
+COMPOSE=("${STAGING_COMPOSE_CMD[@]}")
 
 # shellcheck source=docker/staging/staging-guards.sh
 . "$(dirname "$0")/staging-guards.sh"
@@ -38,6 +42,7 @@ Variáveis:
   NEXSHAPE_STAGING_PROJECT      default: nexshape-staging-1
   NEXSHAPE_STAGING_DESTROY_VOLUMES=1  obrigatório para rollback destruir volumes
   NEXSHAPE_STAGING_INGRESS=1         inclui docker/compose.staging.ingress.yaml (Traefik)
+  Sempre aplicados: compose.staging.yaml + network-internal.yaml + resource-limits.yaml
 EOF
 }
 

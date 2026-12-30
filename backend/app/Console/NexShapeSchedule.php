@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Schedule;
  * em serviços Docker dedicados; nunca registar pulse:work aqui.
  *
  * @see docs/incidents/SCHEDULER_OOM_2026-12-30.md
+ * @see docs/incidents/SCHEDULER_TASK_TIMEOUTS.md (mutex withoutOverlapping ≠ timeout de execução)
  */
 final class NexShapeSchedule
 {

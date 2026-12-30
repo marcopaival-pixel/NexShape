@@ -41,6 +41,9 @@ class MonitorSystem extends Command
      */
     public function handle()
     {
+        // Limite de CPU wall-clock (mutex withoutOverlapping=5 min NÃO cancela execução longa).
+        set_time_limit(110);
+
         $this->info('Iniciando monitoramento do sistema...');
         
         $health = $this->healthService->checkAll();

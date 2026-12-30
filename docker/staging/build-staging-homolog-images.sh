@@ -6,7 +6,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-BUILD_VERSION="${NEXSHAPE_BUILD_VERSION:-staging-https-1}"
+# Tag imutável = SHA do commit corrigido (ex. 0bfc4c0). Não reutilizar tags antigas.
+BUILD_VERSION="${NEXSHAPE_BUILD_VERSION:?Defina NEXSHAPE_BUILD_VERSION (git rev-parse --short HEAD)}"
 PHP_TAG="nexshape-production-php:alpine-${BUILD_VERSION}"
 WEB_TAG="nexshape-production-web:${BUILD_VERSION}"
 

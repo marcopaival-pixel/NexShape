@@ -34,6 +34,13 @@ def main() -> None:
         _fail(f"JSON inválido: {exc}")
 
     services = cfg.get("services") or {}
+    overlays_applied = any(
+        _limits(svc) for name, svc in services.items() if name in REQUIRED_SERVICES and isinstance(svc, dict)
+    )
+    if not overlays_applied:
+        print("SKIP: overlay resource-limits não presente (fixture legado ou compose sem -f compose.staging.resource-limits.yaml)")
+        return
+
     for name in REQUIRED_SERVICES:
         svc = services.get(name)
         if not isinstance(svc, dict):

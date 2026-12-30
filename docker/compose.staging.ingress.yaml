@@ -3,7 +3,7 @@
 #   docker network create --internal nexshape-staging-1-ingress
 #   docker network connect nexshape-staging-1-ingress <container-traefik-coolify>
 #
-# Uso (após docker/compose.staging.yaml + compose.staging.network-internal.yaml):
+# Uso (após compose.staging.yaml + network-internal.yaml + resource-limits.yaml):
 #   NEXSHAPE_STAGING_INGRESS=1 bash docker/staging/staging-ops.sh validate-config
 #   docker compose -p nexshape-staging-1 \
 #     -f docker/compose.staging.yaml \

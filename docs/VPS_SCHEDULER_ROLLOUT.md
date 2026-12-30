@@ -1,48 +1,137 @@
-# Procedimento VPS — correcção Scheduler / Pulse
+# Procedimento VPS — correção Scheduler / Pulse (PR #26)
 
-**Pré-requisitos:** branch com correção merged; imagens PHP/Nginx buildadas com novo SHA; backup de `docker/.env.staging` (homolog) ou variáveis Coolify (prod).
+**Não activar ingress HTTPS** durante este rollout (correcção do scheduler). Manter `NEXSHAPE_STAGING_INGRESS` desligado.
 
-## Homologação (staging-1)
+**Incidente não encerrado** até `test-scheduler-stability.sh` ≥60 min com exit 0.
 
-1. **Parar scheduler** (alívio imediato se ainda em crise):
-   ```bash
-   docker compose -f docker/compose.staging.yaml --env-file docker/.env.staging -p nexshape-staging-1 stop scheduler
-   ```
-2. Confirmar `PULSE_INGEST_DRIVER=storage` e `NEXSHAPE_PULSE_WORKER_ENABLED=false` em `docker/.env.staging`.
-3. Actualizar tags `NEXSHAPE_PHP_IMAGE` / web para o SHA da correção.
-4. Subir stack **com limites**:
-   ```bash
-   docker compose \
-     -f docker/compose.staging.yaml \
-     -f docker/compose.staging.resource-limits.yaml \
-     --env-file docker/.env.staging \
-     -p nexshape-staging-1 \
-     up -d
-   ```
-5. **Não** usar `COMPOSE_PROFILES=pulse` com ingest `storage`.
-6. Validar:
-   ```bash
-   docker compose -p nexshape-staging-1 exec scheduler php artisan schedule:list | grep -i pulse
-   # não deve listar pulse:work
-   bash docker/staging/test-scheduler-stability.sh 60 60
-   ```
-7. Registar evidências em `NEXSHAPE_STAGING_EVIDENCE/` (TSV do script + `docker stats`).
+## Stack Compose obrigatória (staging-1)
 
-## Produção (Coolify)
+Ordem fixa (igual `docker/staging/staging-compose-lib.sh`):
 
-1. Cadastrar segundo Compose file: `compose.resource-limits.yaml`.
-2. Variáveis: `PULSE_INGEST_DRIVER=storage`, `NEXSHAPE_PULSE_WORKER_ENABLED=false` (salvo decisão explícita por redis ingest).
-3. Deploy nova imagem PHP; **não** alterar `APP_KEY`, volumes MySQL, ou domínios.
-4. Monitorar container `scheduler` 60+ min após deploy.
+```text
+-f docker/compose.staging.yaml
+-f docker/compose.staging.network-internal.yaml   # obrigatório
+-f docker/compose.staging.resource-limits.yaml    # obrigatório
+--env-file docker/.env.staging
+# + compose.staging.ingress.yaml SOMENTE se NEXSHAPE_STAGING_INGRESS=1 (não usar neste rollout)
+```
 
-## Rollback
+Atalho: `bash docker/staging/staging-ops.sh status|validate|init` já inclui os três primeiros ficheiros.
 
-1. `docker compose stop scheduler` se OOM repetir.
-2. Reverter `NEXSHAPE_PHP_IMAGE` para tag anterior documentada na allowlist.
-3. Remover overlay de limites se suspeita de regressão (improvável).
-4. **Não** `docker prune`, **não** apagar volumes.
+## 1. Build imagens imutáveis (VPS — homolog HTTPS preservado)
 
-## Checklist homologação (actualizar após GO)
+Na raiz do repositório **após merge** do PR #26:
 
-- [ ] C9 Filas/schedule: `schedule:list` sem `pulse:work`; estabilidade 60 min documentada
-- [ ] Limites Docker verificados com `docker inspect` (`docs/DOCKER_RESOURCE_LIMITS.md`)
+```bash
+cd /caminho/NexShape
+git fetch && git checkout <SHA-merge>
+export CODE_SHA="$(git rev-parse --short HEAD)"   # ex. 0bfc4c0
+
+# Mesma chave pública Reverb / Vite que homolog actual
+export VITE_REVERB_APP_KEY="$(grep '^REVERB_APP_KEY=' docker/.env.staging | cut -d= -f2-)"
+export VITE_REVERB_HOST=homolog-nexshape.paivatech.com.br
+export VITE_REVERB_PORT=443
+export VITE_REVERB_SCHEME=https
+
+export NEXSHAPE_BUILD_VERSION="${CODE_SHA}"
+bash docker/staging/build-staging-homolog-images.sh
+```
+
+Tags criadas (**não sobrescrevem** tags antigas na máquina):
+
+- `nexshape-production-php:alpine-${CODE_SHA}`
+- `nexshape-production-web:${CODE_SHA}`
+
+Validação paridade manifests / Reverb:
+
+```bash
+bash docker/staging/validate-staging-homolog-build.sh \
+  "nexshape-production-php:alpine-${CODE_SHA}" \
+  "nexshape-production-web:${CODE_SHA}"
+```
+
+Allowlist guards: `nexshape-production-php:alpine-0bfc4c0` (+ histórico) em `validate-compose-config.py`.
+
+## 2. Actualizar `.env.staging`
+
+```bash
+cp -a docker/.env.staging "docker/.env.staging.bak.$(date +%Y%m%d%H%M)"
+```
+
+Editar:
+
+```env
+NEXSHAPE_PHP_IMAGE=nexshape-production-php:alpine-CODE_SHA
+NEXSHAPE_WEB_IMAGE=nexshape-production-web:CODE_SHA
+PULSE_INGEST_DRIVER=storage
+NEXSHAPE_PULSE_WORKER_ENABLED=false
+```
+
+Manter `VITE_*` / `REVERB_*` / `TRUSTED_PROXIES` HTTPS já validados — **não** alterar chave Reverb.
+
+## 3. Deploy scheduler fix (sem ingress)
+
+```bash
+# Alívio se OOM activo
+bash docker/staging/staging-ops.sh status
+docker compose -p nexshape-staging-1 -f docker/compose.staging.yaml \
+  -f docker/compose.staging.network-internal.yaml \
+  -f docker/compose.staging.resource-limits.yaml \
+  --env-file docker/.env.staging stop scheduler
+
+export NEXSHAPE_STAGING_INGRESS=0
+bash docker/staging/staging-ops.sh validate-config
+
+bash docker/staging/staging-ops.sh init   # ou up -d se stack já existir
+# up explícito:
+docker compose -p nexshape-staging-1 \
+  -f docker/compose.staging.yaml \
+  -f docker/compose.staging.network-internal.yaml \
+  -f docker/compose.staging.resource-limits.yaml \
+  --env-file docker/.env.staging up -d
+```
+
+**Não** `COMPOSE_PROFILES=pulse` com ingest `storage`.
+
+## 4. Validação funcional
+
+```bash
+docker compose ... exec scheduler php artisan schedule:list | grep -i pulse
+# esperado: pulse:check --once (ou vazio se PULSE_ENABLED=false); NUNCA pulse:work
+
+bash docker/staging/staging-ops.sh validate
+
+SCHED="$(docker compose ... ps -q scheduler)"
+bash docker/staging/validate-docker-hostconfig.sh "$SCHED" 64 512
+```
+
+## 5. Estabilidade 60 min (obrigatório)
+
+```bash
+export NEXSHAPE_STABILITY_EVIDENCE=/root/nexshape-security/stability-scheduler-CODE_SHA
+bash docker/staging/test-scheduler-stability.sh 60 60
+echo $?   # deve ser 0
+```
+
+Critérios automáticos: ver cabeçalho do script (`summary.txt` no directório de evidência).
+
+MySQL pós-OOM: `docs/incidents/MYSQL_POST_OOM_RECOVERY.md`.
+
+## 6. Rollback seguro
+
+**Proibido** voltar a imagem com `pulse:work` no `routes/console.php` / schedule antigo.
+
+1. `docker compose ... stop scheduler` — deixa php/queue/mysql/redis/nginx/reverb healthy.
+2. Restaurar `.env.staging` do backup (`NEXSHAPE_STAGING_ENV_ROLLBACK` em `staging-rollback-homolog-https.sh` se aplicável).
+3. Repor tags **anteriores** na allowlist (ex. `alpine-staging-https-1`) **somente** se essa imagem **já não** contiver o schedule bugado — preferir manter scheduler **parado** até nova build corrigida.
+4. **Não** `docker volume rm`, **não** `docker image prune`, **não** apagar backups.
+
+## 7. Produção (Coolify)
+
+Não executar neste PR. Quando autorizado: `compose.production.yaml` + `compose.resource-limits.yaml`; mesmas variáveis Pulse; monitorização 60 min.
+
+## Referências
+
+- RCA: `docs/incidents/SCHEDULER_OOM_2026-12-30.md`
+- Mutex vs timeout: `docs/incidents/SCHEDULER_TASK_TIMEOUTS.md`
+- Limites: `docs/DOCKER_RESOURCE_LIMITS.md`
