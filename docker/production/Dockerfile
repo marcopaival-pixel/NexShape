@@ -115,6 +115,7 @@ RUN chmod +x /tmp/install-php-extensions.sh \
 
 COPY docker/production/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY docker/production/php/php-fpm.d/zz-docker.conf /usr/local/etc/php-fpm.d/zz-docker.conf
+COPY docker/production/php/php-fpm.d/zzz-nexshape-fpm-logging.conf /usr/local/etc/php-fpm.d/zzz-nexshape-fpm-logging.conf
 COPY docker/production/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # 0755 explícito: chmod +x em COPY 0600 (Windows) deixa 0711 — www-data não lê scripts via gosu.
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
@@ -128,12 +129,16 @@ RUN mkdir -p storage/framework/{cache,sessions,views,testing} storage/logs boots
 
 COPY docker/production/validate-build-arch.sh /usr/local/bin/nexshape-validate-build-arch.sh
 COPY docker/production/validate-entrypoint-permissions.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh
+COPY docker/production/validate-php-fpm-runtime.sh /usr/local/bin/nexshape-validate-php-fpm-runtime.sh
+COPY docker/production/nexshape-php-fpm-fcgi-ping.php /usr/local/bin/nexshape-php-fpm-fcgi-ping.php
 RUN chmod 0755 /usr/local/bin/nexshape-validate-build-arch.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh \
+    /usr/local/bin/nexshape-validate-php-fpm-runtime.sh /usr/local/bin/nexshape-php-fpm-fcgi-ping.php \
     && apt-get update \
-    && apt-get install -y --no-install-recommends file \
+    && apt-get install -y --no-install-recommends file libfcgi-bin \
     && nexshape-validate-build-arch.sh \
     && nexshape-validate-entrypoint-permissions.sh \
-    && apt-get purge -y file \
+    && nexshape-validate-php-fpm-runtime.sh \
+    && apt-get purge -y file libfcgi-bin \
     && apt-get autoremove -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \

@@ -72,6 +72,16 @@ wait_for_database() {
     exit 1
 }
 
+ensure_php_fpm_log_files() {
+    for f in storage/logs/php-fpm-error.log storage/logs/php-fpm-access.log; do
+        if [ ! -f "$f" ]; then
+            umask 007
+            : >"$f"
+        fi
+        chmod 660 "$f" 2>/dev/null || true
+    done
+}
+
 bootstrap_app() {
     if [ ! -L public/storage ] && [ ! -e public/storage ]; then
         php artisan storage:link --no-interaction 2>/dev/null || true
@@ -112,6 +122,7 @@ wait_for_database
 
 # Apenas PHP-FPM gera caches; queue/scheduler usam volume bootstrap/cache partilhado.
 if [ "${1:-}" = "php-fpm" ]; then
+    ensure_php_fpm_log_files
     bootstrap_app
 fi
 

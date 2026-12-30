@@ -10,6 +10,7 @@ SCRIPTS=(
     docker/production/install-php-extensions.sh
     docker/production/validate-build-arch.sh
     docker/production/validate-entrypoint-permissions.sh
+    docker/production/validate-php-fpm-runtime.sh
     docker/production/validate-production-php-image.sh
     docker/production/scan-production-images.sh
     docker/production/docker-entrypoint.sh

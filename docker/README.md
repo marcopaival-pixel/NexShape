@@ -48,5 +48,6 @@ Documentação operacional: [docs/DOCKER_PRODUCAO_COOLIFY.md](../docs/DOCKER_PRO
 | [staging/staging-ops.sh](./staging/staging-ops.sh) | `init`, `validate`, `validate-config`, `generate-env`, `rollback` |
 | [staging/test-staging-ops.sh](./staging/test-staging-ops.sh) | Testes dos guards de isolamento |
 | [../docs/security/STAGING_HOMOLOGATION_PLAN.md](../docs/security/STAGING_HOMOLOGATION_PLAN.md) | Plano executável |
+| [../docs/security/PHP_FPM_EXIT_78.md](../docs/security/PHP_FPM_EXIT_78.md) | Exit 78 (`/proc/self/fd/2` após `gosu`) — causa raiz e validação |
 
 Não substitui nem altera `compose.production.yaml`.

@@ -11,7 +11,8 @@ CODE_SHA=$(git rev-parse HEAD)          # commit de código empacotado
 SHORT7=${CODE_SHA:0:7}
 docker build -f docker/production/Dockerfile.php-alpine --target php-runtime \
   -t nexshape-production-php:alpine-${SHORT7} .
-bash docker/production/validate-alpine-poc.sh   # ou validate-production-php-image.sh conforme matriz
+bash docker/production/validate-alpine-poc.sh   # inclui validate-production-php-image.sh (arranque real FPM — exit 78)
+# Ver docs/security/PHP_FPM_EXIT_78.md
 # Grype / Trivy conforme docs/security/PHP_ALPINE_VALIDATION.md
 ```
 

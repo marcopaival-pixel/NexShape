@@ -63,6 +63,9 @@ fi
 run_step "Architectura e PHP-FPM" \
     docker run --rm --entrypoint /usr/local/bin/nexshape-validate-build-arch.sh "$PHP_IMAGE"
 
+run_step "PHP-FPM runtime (exit 78 / gosu / detached)" \
+    bash docker/production/validate-production-php-image.sh "$PHP_IMAGE"
+
 if docker image inspect "$DEBIAN_IMAGE" >/dev/null 2>&1; then
     run_step "Comparar extensões Debian vs Alpine" \
         bash docker/production/compare-php-extensions.sh "$DEBIAN_IMAGE" "$PHP_IMAGE"
