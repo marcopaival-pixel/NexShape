@@ -18,12 +18,14 @@ STAGING_VOLUMES = frozenset(
     }
 )
 # Tags explícitas — sem wildcards.
+# alpine-d88f7bb = release prompt_version VARCHAR(128 + recuperação catálogo MySQL 8.4 (merge #18).
 # alpine-4b72297 = release seeders/catálogo/Finance Hub (commit de código 4b722974…).
 # alpine-90b43eb / alpine-e0cadb9 / alpine-poc = rollback staging (reverter NEXSHAPE_PHP_IMAGE no .env).
 # web:4b72297 = Nginx/assets alinhados ao mesmo CODE_SHA (VPS, homologação atual).
 # web:7218ea4 = rollback allowlist; imagem não disponível na VPS desde rebuild web 4b72297.
 ALLOWED_IMAGES = frozenset(
     {
+        "nexshape-production-php:alpine-d88f7bb",
         "nexshape-production-php:alpine-4b72297",
         "nexshape-production-php:alpine-90b43eb",
         "nexshape-production-php:alpine-e0cadb9",
