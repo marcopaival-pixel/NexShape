@@ -148,6 +148,9 @@ jobs:
       - name: Staging homolog validate (Docker fixture integration)
         run: bash docker/staging/test-staging-homolog-validate-integration.sh
 
+      - name: Staging homolog validate (production Dockerfiles integration)
+        run: bash docker/staging/test-staging-homolog-validate-production-integration.sh
+
   staging-ingress:
     runs-on: ubuntu-latest
     defaults:

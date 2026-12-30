@@ -201,6 +201,30 @@ patch_loopback_ws() {
         "${dest}/php/public/build/assets/echo-homolog-fixture.js"
 }
 
+patch_string_ports_with_pusher_defaults() {
+    local dest="$1"
+    printf '%s' \
+        'var PusherDefaults={wsPort:80,wssPort:443};window.Echo=new Echo({broadcaster:"reverb",key:"test_public_reverb_key",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:"443",wssPort:"443",forceTLS:!0,enabledTransports:["ws","wss"]});' \
+        >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
+    cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
+        "${dest}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_port_4430() {
+    local dest="$1"
+    printf '%s' \
+        'window.Echo=new Echo({broadcaster:"reverb",key:"k",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:"4430",wssPort:"4430",forceTLS:!0,enabledTransports:["wss"]});' \
+        >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
+    cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
+        "${dest}/php/public/build/assets/echo-homolog-fixture.js"
+}
+
+patch_empty_assets_dir() {
+    local dest="$1"
+    rm -f "${dest}/web/public/build/assets/"*.js
+    rm -f "${dest}/php/public/build/assets/"*.js
+}
+
 run_fail() {
     local label="$1"
     local dest="$2"
@@ -237,6 +261,18 @@ run_fail "wsPort incorreto" "$TMP/bad-port" patch_bad_port
 run_fail "TLS desabilitado com https" "$TMP/bad-tls" patch_bad_tls
 run_fail "chave pública incorreta" "$TMP/bad-key" patch_bad_key
 run_fail "wsHost loopback no echo" "$TMP/bad-loopback" patch_loopback_ws
+run_fail "wsPort 4430 no bloco Reverb" "$TMP/bad-4430" patch_port_4430
+run_fail "diretório assets vazio" "$TMP/bad-empty-assets" patch_empty_assets_dir
+
+echo "==> mock docker: portas string + defaults Pusher (deve passar)"
+clone_fixture "$TMP/string-ports"
+patch_string_ports_with_pusher_defaults "$TMP/string-ports"
+install_mock_docker 0
+export_path "$TMP/string-ports"
+bash "$VALIDATE" \
+    "nexshape-production-php:alpine-staging-https-1" \
+    "nexshape-production-web:staging-https-1"
+echo OK string ports + pusher defaults
 
 echo "==> mock docker: referência legítima localhost em lib (deve passar)"
 run_ok
@@ -255,5 +291,63 @@ expect_fail "docker run operational" \
     bash "$VALIDATE" \
         "nexshape-production-php:alpine-staging-https-1" \
         "nexshape-production-web:staging-https-1"
+
+echo "==> reverb exit code funcional (11) não é falha operacional Docker"
+clone_fixture "$TMP/rc11"
+patch_bad_port "$TMP/rc11"
+install_mock_docker 0
+export_path "$TMP/rc11"
+set +e
+out="$(bash "$VALIDATE" \
+    "nexshape-production-php:alpine-staging-https-1" \
+    "nexshape-production-web:staging-https-1" 2>&1)"
+rc=$?
+set -e
+if [ "$rc" -eq 0 ]; then
+    echo "FATAL: esperava rc≠0 para wsPort incorreto" >&2
+    exit 1
+fi
+if printf '%s' "$out" | grep -q 'falha operacional Docker.*validar bundle echo'; then
+    echo "FATAL: exit 11 do Python classificado como falha operacional" >&2
+    exit 1
+fi
+if ! printf '%s' "$out" | grep -q 'VITE_REVERB_PORT/wssPort incorretos'; then
+    echo "FATAL: mensagem funcional esperada ausente: $out" >&2
+    exit 1
+fi
+echo "OK reverb rc=11 funcional"
+
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    echo "==> POSIX sh listagem assets (BusyBox Ash, padrão do validador)"
+    docker run --rm --entrypoint sh alpine:3.20 -c '
+        set -eu
+        base=/var/www/html/public/build
+        assets="${base}/assets"
+        mkdir -p "$assets"
+        printf "%s" "//a" >"${assets}/a.js"
+        found=0
+        for f in "${assets}"/*.js; do
+            [ -f "$f" ] || continue
+            found=1
+            echo "${f#${base}/}"
+        done
+        [ "$found" -eq 1 ]
+    '
+    docker run --rm --entrypoint sh alpine:3.20 -c '
+        set -eu
+        base=/var/www/html/public/build
+        assets="${base}/assets"
+        mkdir -p "$assets"
+        listed=0
+        for f in "${assets}"/*.js; do
+            [ -f "$f" ] || continue
+            listed=1
+        done
+        [ "$listed" -eq 0 ]
+    '
+    echo OK busybox ash asset glob
+else
+    echo "SKIP: docker indisponível (BusyBox Ash)"
+fi
 
 echo "OK: test-staging-homolog-validate"

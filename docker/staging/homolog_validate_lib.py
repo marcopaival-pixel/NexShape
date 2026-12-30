@@ -24,6 +24,77 @@ _PUBLIC_LOOPBACK_WS_URL = re.compile(
     re.IGNORECASE,
 )
 
+_BROADCASTER_REVERB = re.compile(
+    r"""broadcaster\s*:\s*["']reverb["']""",
+    re.IGNORECASE,
+)
+_WS_HOST_IN_REGION = re.compile(
+    r"""wsHost\s*:\s*["'](?P<host>[^"']+)["']""",
+    re.IGNORECASE,
+)
+_WS_PORT = re.compile(
+    r"""wsPort\s*:\s*(?:"(?P<dq>\d+)"|'(?P<sq>\d+)'|(?P<num>\d+))(?!\d)""",
+    re.IGNORECASE,
+)
+_WSS_PORT = re.compile(
+    r"""wssPort\s*:\s*(?:"(?P<dq>\d+)"|'(?P<sq>\d+)'|(?P<num>\d+))(?!\d)""",
+    re.IGNORECASE,
+)
+_FORCE_TLS_ON = re.compile(r"""forceTLS\s*:\s*(?:!0|true)""", re.IGNORECASE)
+_FORCE_TLS_OFF = re.compile(r"""forceTLS\s*:\s*(?:!1|false)""", re.IGNORECASE)
+
+# Janela em torno de broadcaster:reverb + wsHost homolog (ignora defaults Pusher noutro trecho).
+_REVERB_REGION_BEFORE = 500
+_REVERB_REGION_AFTER = 500
+
+
+def _port_digits(match: re.Match[str]) -> int:
+    raw = match.group("dq") or match.group("sq") or match.group("num")
+    if not raw:
+        raise ValueError("port match sem dígitos")
+    return int(raw)
+
+
+def extract_effective_reverb_regions(content: str, *, ws_host: str) -> list[str]:
+    """Trechos minificados com broadcaster Reverb e wsHost da aplicação."""
+    host_needle = re.compile(
+        rf"""wsHost\s*:\s*["']{re.escape(ws_host)}["']""",
+        re.IGNORECASE,
+    )
+    regions: list[str] = []
+    seen: set[tuple[int, int]] = set()
+    for m in _BROADCASTER_REVERB.finditer(content):
+        start = max(0, m.start() - _REVERB_REGION_BEFORE)
+        end = min(len(content), m.end() + _REVERB_REGION_AFTER)
+        region = content[start:end]
+        if not host_needle.search(region):
+            continue
+        key = (start, end)
+        if key not in seen:
+            seen.add(key)
+            regions.append(region)
+    return regions
+
+
+def reverb_region_ws_host(region: str) -> str | None:
+    m = _WS_HOST_IN_REGION.search(region)
+    return m.group("host") if m else None
+
+
+def reverb_region_port_values(region: str, *, ws_host: str) -> tuple[set[int], set[int]]:
+    """Portas após wsHost homolog no bloco (ignora wsPort:80 etc. antes do host)."""
+    host_m = re.search(
+        rf"""wsHost\s*:\s*["']{re.escape(ws_host)}["']""",
+        region,
+        re.IGNORECASE,
+    )
+    if not host_m:
+        return set(), set()
+    tail = region[host_m.start() :]
+    ws_vals = {_port_digits(m) for m in _WS_PORT.finditer(tail)}
+    wss_vals = {_port_digits(m) for m in _WSS_PORT.finditer(tail)}
+    return ws_vals, wss_vals
+
 
 def _exit(msg: str, code: int) -> None:
     print(msg, file=sys.stderr)
@@ -86,42 +157,71 @@ def validate_reverb_bundle(
     scheme: str,
     app_key: str | None,
 ) -> None:
-    if ws_host not in content:
-        _exit(f"bundle echo: wsHost/host homolog ausente ({ws_host!r})", 10)
+    try:
+        expect_port = int(ws_port)
+    except ValueError:
+        _exit(f"bundle echo: ws_port esperado inválido {ws_port!r}", 1)
 
-    port_patterns = (
-        f"wsPort:{ws_port}",
-        f"wsPort: {ws_port}",
-        f'"wsPort":{ws_port}',
-        f'"wsPort": {ws_port}',
-    )
-    if not any(p in content for p in port_patterns):
-        _exit(f"bundle echo: wsPort={ws_port} ausente", 11)
-
-    wss_patterns = (
-        f"wssPort:{ws_port}",
-        f"wssPort: {ws_port}",
-        f'"wssPort":{ws_port}',
-        f'"wssPort": {ws_port}',
-    )
-    if not any(p in content for p in wss_patterns):
-        _exit(f"bundle echo: wssPort={ws_port} ausente", 11)
+    regions = extract_effective_reverb_regions(content, ws_host=ws_host)
+    if not regions:
+        if ws_host not in content:
+            _exit(f"bundle echo: wsHost/host homolog ausente ({ws_host!r})", 10)
+        _exit(
+            "bundle echo: configuração Reverb efetiva ausente "
+            "(broadcaster reverb + wsHost homolog no mesmo bloco)",
+            10,
+        )
 
     scheme_l = scheme.lower()
-    if scheme_l == "https":
-        if not re.search(r"forceTLS\s*:\s*(?:!0|true)", content):
-            _exit("bundle echo: scheme=https mas forceTLS não está ativo", 13)
-        if "wss" not in content:
-            _exit("bundle echo: transporte wss ausente (HTTPS)", 13)
-    elif scheme_l == "http":
-        if re.search(r"forceTLS\s*:\s*(?:!0|true)", content):
-            _exit("bundle echo: scheme=http mas forceTLS está ativo", 13)
-    else:
+    if scheme_l not in ("https", "http"):
         _exit(f"bundle echo: scheme inválido {scheme!r}", 1)
 
-    if app_key:
-        if app_key not in content:
-            _exit("bundle echo: VITE_REVERB_APP_KEY (pública) ausente", 14)
+    port_ok = False
+    tls_ok = False
+    wss_transport_ok = False
+    host_ok = False
+    key_ok = not bool(app_key)
+
+    for region in regions:
+        got_host = reverb_region_ws_host(region)
+        if got_host != ws_host:
+            continue
+        host_ok = True
+
+        ws_vals, wss_vals = reverb_region_port_values(region, ws_host=ws_host)
+        if expect_port in ws_vals and expect_port in wss_vals:
+            port_ok = True
+
+        if scheme_l == "https":
+            if _FORCE_TLS_ON.search(region) and "wss" in region:
+                tls_ok = True
+                wss_transport_ok = True
+        elif not _FORCE_TLS_ON.search(region):
+            tls_ok = True
+
+        if app_key and app_key in region:
+            key_ok = True
+
+        if port_ok and tls_ok and (scheme_l != "https" or wss_transport_ok) and key_ok:
+            return
+
+    if not host_ok:
+        _exit(f"bundle echo: wsHost incorreto no bloco Reverb (esperado {ws_host!r})", 10)
+    if not port_ok:
+        _exit(
+            f"bundle echo: wsPort/wssPort={expect_port} ausentes no bloco Reverb efetivo",
+            11,
+        )
+    if scheme_l == "https":
+        if not tls_ok:
+            _exit("bundle echo: scheme=https mas forceTLS não está ativo no Reverb", 13)
+        if not wss_transport_ok:
+            _exit("bundle echo: transporte wss ausente no Reverb (HTTPS)", 13)
+    elif _FORCE_TLS_ON.search("".join(regions)):
+        _exit("bundle echo: scheme=http mas forceTLS está ativo no Reverb", 13)
+
+    if app_key and not key_ok:
+        _exit("bundle echo: VITE_REVERB_APP_KEY (pública) ausente no bloco Reverb", 14)
 
 
 def find_configured_loopback_issues(content: str, label: str) -> list[str]:
