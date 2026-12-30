@@ -83,7 +83,9 @@ Todos os routers HTTPS incluem **BasicAuth** (`usersFile` + `removeHeader: true`
 | `docker/staging/test-staging-traefik-disposable.sh` | HTTP real (Traefik descartável) |
 | `docker/staging/build-staging-homolog-images.sh` | Build PHP+Web homolog HTTPS |
 | `docker/staging/validate-staging-homolog-build.sh` | Manifests, Reverb, sem localhost (`--network none`) |
-| `docker/staging/scan-staging-homolog-images.sh` | Grype/Trivy/runtime PHP |
+| `docker/staging/scan-staging-homolog-images.sh` | Runtime PHP-FPM (FastCGI **dentro** de `nexshape-validate-php-fpm-runtime.sh`) + Grype/Trivy Strict |
+| `docker/staging/test-staging-homolog-scan.sh` | Regressão: sem `nexshape-fcgi-ping.sh` isolado; exit 0/1/2 (mock) |
+| `docker/staging/test-staging-homolog-scan-docker-integration.sh` | Docker real: runtime → scan (scanners mock) |
 | `docker/staging/staging-rollback-homolog-https.sh` | Rollback orquestrado |
 | `docker/staging/validate-trusted-proxies.py` | Sem wildcard em `TRUSTED_PROXIES` |
 | `docs/security/STAGING_HOMOLOG_ACCESS.md` | Testadores, BasicAuth, mobile privado |
@@ -218,7 +220,7 @@ vendor/bin/phpunit tests/Unit/Http/TrustedProxyHeadersTest.php tests/Unit/Http/T
 | TRUSTED_PROXIES sem `*` | `validate-trusted-proxies.py` + PHPUnit | medir subnet Traefik |
 | Vite homolog host / Reverb no bundle | `validate-staging-homolog-build.sh` (`--network none`, `--entrypoint sh`, `/var/www/html`) | pós-build |
 | WS 101 + canais privados | — | browsers + Echo |
-| Grype/Trivy/regressão FPM | script `scan-staging-homolog-images.sh` | evidências em `NEXSHAPE_STAGING_EVIDENCE` |
+| Grype/Trivy/regressão FPM | `scan-staging-homolog-images.sh` + testes `test-staging-homolog-scan*.sh` | evidências em `NEXSHAPE_STAGING_EVIDENCE` |
 
 Evidências manuais pós-deploy: `401` sem auth, `200` `/up` com BasicAuth, WS `/app/{key}` (Basic **não** é garantido em todos os clientes WS — testar Chrome/Firefox), `mysql`/`redis` fora da ingress.
 
@@ -256,6 +258,12 @@ bash docker/staging/scan-staging-homolog-images.sh \
   nexshape-production-php:alpine-staging-https-1 \
   nexshape-production-web:staging-https-1
 ```
+
+**Runtime FastCGI:** o ping FastCGI só é válido com PHP-FPM a escutar em `:9000`. O wrapper executa `nexshape-validate-php-fpm-runtime.sh` (arranque real via `docker-entrypoint` + ping integrado). **Não** invocar `nexshape-fcgi-ping.sh` como entrypoint isolado — falha com `set -e` e impede Grype/Trivy.
+
+**Limites opcionais** (VPS 2 vCPU / ~8 GiB) no container de validação runtime: `NEXSHAPE_STAGING_RUNTIME_MEM` (default `1536m`), `NEXSHAPE_STAGING_RUNTIME_CPUS` (`1.5`), `NEXSHAPE_STAGING_RUNTIME_PIDS` (`256`), sempre com `--network none`.
+
+**Códigos de saída:** `0` OK · `1` falha operacional (runtime ou scanner) · `2` reprovação CVE (policy Strict). Logs marcam `[INÍCIO]` / `[OK]` / `[FALHA RUNTIME]` / `[FALHA OPERACIONAL]` / `[REPROVAÇÃO CVE]`.
 
 Atualizar `docker/.env.staging` (`NEXSHAPE_PHP_IMAGE`, `NEXSHAPE_WEB_IMAGE`) + `TRUSTED_PROXIES` + URLs HTTPS + `REVERB_ALLOWED_ORIGINS=homolog-nexshape.paivatech.com.br`.
 
