@@ -171,7 +171,7 @@ patch_hash_mismatch() {
 
 patch_bad_port() {
     local dest="$1"
-    printf '%s' 'window.Echo={wsHost:"homolog-nexshape.paivatech.com.br",wsPort:80,wssPort:80,forceTLS:!0,enabledTransports:["wss"]};' \
+    printf '%s' 'window.Echo=new Echo({broadcaster:"reverb",key:"test_public_reverb_key",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:80,wssPort:80,forceTLS:!0,enabledTransports:["wss"]});' \
         >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
     cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
         "${dest}/php/public/build/assets/echo-homolog-fixture.js"
@@ -179,7 +179,7 @@ patch_bad_port() {
 
 patch_bad_tls() {
     local dest="$1"
-    printf '%s' 'window.Echo={wsHost:"homolog-nexshape.paivatech.com.br",wsPort:443,wssPort:443,forceTLS:!1,enabledTransports:["ws"]};' \
+    printf '%s' 'window.Echo=new Echo({broadcaster:"reverb",key:"test_public_reverb_key",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:443,wssPort:443,forceTLS:!1,enabledTransports:["ws"]});' \
         >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
     cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
         "${dest}/php/public/build/assets/echo-homolog-fixture.js"
@@ -187,7 +187,7 @@ patch_bad_tls() {
 
 patch_bad_key() {
     local dest="$1"
-    printf '%s' 'window.Echo={key:"wrong",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["wss"]};' \
+    printf '%s' 'window.Echo=new Echo({broadcaster:"reverb",key:"wrong",wsHost:"homolog-nexshape.paivatech.com.br",wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["wss"]});' \
         >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
     cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
         "${dest}/php/public/build/assets/echo-homolog-fixture.js"
@@ -195,7 +195,7 @@ patch_bad_key() {
 
 patch_loopback_ws() {
     local dest="$1"
-    printf '%s' 'window.Echo={wsHost:"127.0.0.1",wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["wss"]};' \
+    printf '%s' 'window.Echo=new Echo({broadcaster:"reverb",key:"test_public_reverb_key",wsHost:"127.0.0.1",wsPort:443,wssPort:443,forceTLS:!0,enabledTransports:["wss"]});' \
         >"${dest}/web/public/build/assets/echo-homolog-fixture.js"
     cp "${dest}/web/public/build/assets/echo-homolog-fixture.js" \
         "${dest}/php/public/build/assets/echo-homolog-fixture.js"
