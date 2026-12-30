@@ -6,9 +6,13 @@
     <testsuites>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
+            <exclude>tests/Feature/MysqlMigrationChainTest.php</exclude>
         </testsuite>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="MySQL-Migrations">
+            <file>tests/Feature/MysqlMigrationChainTest.php</file>
         </testsuite>
     </testsuites>
     <php>
