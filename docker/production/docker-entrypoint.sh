@@ -198,18 +198,45 @@ worker_heartbeat_loop() {
             sleep "$interval"
         done
     ) &
+    NEXSHAPE_HEARTBEAT_PID=$!
 }
 
+stop_worker_heartbeat() {
+    if [ -n "${NEXSHAPE_HEARTBEAT_PID:-}" ]; then
+        kill "${NEXSHAPE_HEARTBEAT_PID}" 2>/dev/null || true
+        wait "${NEXSHAPE_HEARTBEAT_PID}" 2>/dev/null || true
+        NEXSHAPE_HEARTBEAT_PID=""
+    fi
+}
+
+NEXSHAPE_LONG_LIVED_WORKER=0
 case "${1:-}:${2:-}:${3:-}" in
     php:artisan:queue:work)
         worker_heartbeat_loop queue
+        NEXSHAPE_LONG_LIVED_WORKER=1
         ;;
     php:artisan:schedule:work)
         worker_heartbeat_loop scheduler
+        NEXSHAPE_LONG_LIVED_WORKER=1
         ;;
     php:artisan:reverb:start)
         worker_heartbeat_loop reverb
+        NEXSHAPE_LONG_LIVED_WORKER=1
+        ;;
+    php:artisan:pulse:work)
+        worker_heartbeat_loop pulse
+        NEXSHAPE_LONG_LIVED_WORKER=1
         ;;
 esac
+
+if [ "$NEXSHAPE_LONG_LIVED_WORKER" -eq 1 ]; then
+    trap 'stop_worker_heartbeat; exit 143' TERM INT
+    set +e
+    "$@"
+    code=$?
+    set -e
+    stop_worker_heartbeat
+    exit "$code"
+fi
 
 exec "$@"

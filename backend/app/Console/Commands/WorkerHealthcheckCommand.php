@@ -7,20 +7,24 @@ use Illuminate\Support\Facades\Redis;
 
 class WorkerHealthcheckCommand extends Command
 {
-    protected $signature = 'nexshape:worker-healthcheck {role : queue|scheduler|reverb}';
+    protected $signature = 'nexshape:worker-healthcheck {role : queue|scheduler|reverb|pulse}';
 
-    protected $description = 'Healthcheck Docker: heartbeat fresco + Redis';
+    protected $description = 'Healthcheck Docker: heartbeat fresco + Redis (+ ingest Pulse quando role=pulse)';
 
     public function handle(): int
     {
         $role = (string) $this->argument('role');
-        if (! in_array($role, ['queue', 'scheduler', 'reverb'], true)) {
+        if (! in_array($role, ['queue', 'scheduler', 'reverb', 'pulse'], true)) {
             return self::FAILURE;
         }
 
         try {
             Redis::connection()->ping();
         } catch (\Throwable) {
+            return self::FAILURE;
+        }
+
+        if ($role === 'pulse' && ! config('nexshape.pulse_worker_enabled', false)) {
             return self::FAILURE;
         }
 

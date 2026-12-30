@@ -8,11 +8,15 @@ on:
     paths:
       - 'docker/**'
       - 'backend/**'
+      - 'docs/incidents/**'
+      - 'docs/DOCKER_RESOURCE_LIMITS.md'
       - '.github/workflows/docker-production.yml'
   pull_request:
     paths:
       - 'docker/**'
       - 'backend/**'
+      - 'docs/incidents/**'
+      - 'docs/DOCKER_RESOURCE_LIMITS.md'
       - '.github/workflows/docker-production.yml'
   workflow_dispatch:
 

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Valida que serviços críticos expõem deploy.resources.limits na config efetiva."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+REQUIRED_SERVICES = ("scheduler", "queue", "php", "mysql", "redis")
+LIMIT_KEYS = ("memory", "cpus", "pids")
+
+
+def _fail(msg: str) -> None:
+    print(f"FATAL: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def _limits(svc: dict[str, Any]) -> dict[str, Any]:
+    deploy = svc.get("deploy") or {}
+    resources = deploy.get("resources") or {}
+    limits = resources.get("limits") or {}
+    return limits if isinstance(limits, dict) else {}
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        _fail("uso: validate-compose-resource-limits.py <compose-config.json>")
+
+    path = Path(sys.argv[1])
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        _fail(f"JSON inválido: {exc}")
+
+    services = cfg.get("services") or {}
+    for name in REQUIRED_SERVICES:
+        svc = services.get(name)
+        if not isinstance(svc, dict):
+            _fail(f"serviço {name!r} ausente na config mesclada (inclua compose.*.resource-limits.yaml)")
+        limits = _limits(svc)
+        for key in LIMIT_KEYS:
+            if key not in limits or limits[key] in (None, "", 0):
+                _fail(f"{name}: deploy.resources.limits.{key} ausente ou zero")
+
+    print("OK: limites de recursos presentes para serviços críticos")
+
+
+if __name__ == "__main__":
+    main()

@@ -146,6 +146,19 @@ out="$(bash "$OPS" generate-env)"
 echo "$out" | grep -q '^APP_KEY=base64:' || { echo "FATAL: sem APP_KEY" >&2; exit 1; }
 echo OK generate-env
 
+echo "==> resource limits overlay (estrutura)"
+grep -q 'SCHEDULER_MEMORY_LIMIT:-512M' "${ROOT}/docker/compose.staging.resource-limits.yaml"
+grep -q 'SCHEDULER_PIDS_LIMIT:-64' "${ROOT}/docker/compose.staging.resource-limits.yaml"
+run_python3 -c "
+import json, pathlib, re
+text = pathlib.Path('${ROOT}/docker/compose.staging.resource-limits.yaml').read_text(encoding='utf-8')
+for svc in ('scheduler', 'queue', 'php', 'mysql', 'redis'):
+    if f'{svc}:' not in text:
+        raise SystemExit(f'serviço {svc} ausente no overlay de limites')
+print('OK yaml structure')
+"
+echo OK resource limits
+
 echo "==> tags VPS em env.staging.example"
 grep -q 'nexshape-production-php:alpine-79e1914' "${ROOT}/docker/env.staging.example"
 grep -q 'alpine-4b72297' "${ROOT}/docker/env.staging.example"

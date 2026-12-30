@@ -1,0 +1,100 @@
+# Limites de recursos — homologação staging-1 (mesclar com compose.staging.yaml).
+# Ver matriz: docs/DOCKER_RESOURCE_LIMITS.md
+
+x-nexshape-resources-scheduler: &resources-scheduler
+  deploy:
+    resources:
+      limits:
+        cpus: ${SCHEDULER_CPU_LIMIT:-0.5}
+        memory: ${SCHEDULER_MEMORY_LIMIT:-512M}
+        pids: ${SCHEDULER_PIDS_LIMIT:-64}
+      reservations:
+        memory: ${SCHEDULER_MEMORY_RESERVATION:-128M}
+
+x-nexshape-resources-queue: &resources-queue
+  deploy:
+    resources:
+      limits:
+        cpus: ${QUEUE_CPU_LIMIT:-1.0}
+        memory: ${QUEUE_MEMORY_LIMIT:-768M}
+        pids: ${QUEUE_PIDS_LIMIT:-128}
+      reservations:
+        memory: ${QUEUE_MEMORY_RESERVATION:-192M}
+
+x-nexshape-resources-reverb: &resources-reverb
+  deploy:
+    resources:
+      limits:
+        cpus: ${REVERB_CPU_LIMIT:-0.5}
+        memory: ${REVERB_MEMORY_LIMIT:-512M}
+        pids: ${REVERB_PIDS_LIMIT:-64}
+      reservations:
+        memory: ${REVERB_MEMORY_RESERVATION:-128M}
+
+x-nexshape-resources-pulse: &resources-pulse
+  deploy:
+    resources:
+      limits:
+        cpus: ${PULSE_CPU_LIMIT:-0.25}
+        memory: ${PULSE_MEMORY_LIMIT:-256M}
+        pids: ${PULSE_PIDS_LIMIT:-32}
+      reservations:
+        memory: ${PULSE_MEMORY_RESERVATION:-64M}
+
+x-nexshape-resources-php: &resources-php
+  deploy:
+    resources:
+      limits:
+        cpus: ${PHP_CPU_LIMIT:-1.5}
+        memory: ${PHP_MEMORY_LIMIT:-1536M}
+        pids: ${PHP_PIDS_LIMIT:-256}
+      reservations:
+        memory: ${PHP_MEMORY_RESERVATION:-512M}
+
+x-nexshape-resources-web: &resources-web
+  deploy:
+    resources:
+      limits:
+        cpus: ${WEB_CPU_LIMIT:-0.5}
+        memory: ${WEB_MEMORY_LIMIT:-256M}
+        pids: ${WEB_PIDS_LIMIT:-128}
+      reservations:
+        memory: ${WEB_MEMORY_RESERVATION:-64M}
+
+x-nexshape-resources-redis: &resources-redis
+  deploy:
+    resources:
+      limits:
+        cpus: ${REDIS_CPU_LIMIT:-0.5}
+        memory: ${REDIS_MEMORY_LIMIT:-512M}
+        pids: ${REDIS_PIDS_LIMIT:-256}
+      reservations:
+        memory: ${REDIS_MEMORY_RESERVATION:-128M}
+
+x-nexshape-resources-mysql: &resources-mysql
+  deploy:
+    resources:
+      limits:
+        cpus: ${MYSQL_CPU_LIMIT:-1.5}
+        memory: ${MYSQL_MEMORY_LIMIT:-3072M}
+        pids: ${MYSQL_PIDS_LIMIT:-512}
+      reservations:
+        memory: ${MYSQL_MEMORY_RESERVATION:-1024M}
+
+services:
+  scheduler:
+    <<: *resources-scheduler
+  queue:
+    <<: *resources-queue
+  reverb:
+    <<: *resources-reverb
+  pulse:
+    <<: *resources-pulse
+  php:
+    <<: *resources-php
+  web:
+    <<: *resources-web
+  redis:
+    <<: *resources-redis
+  mysql:
+    <<: *resources-mysql
