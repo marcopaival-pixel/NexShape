@@ -19,14 +19,14 @@ cid="$(docker run -d --platform linux/amd64 --init \
     -e DB_CONNECTION=sqlite \
     -e RUN_MIGRATIONS=false \
     -e OPTIMIZE_ON_START=false \
-    -e PHP_FPM_LOG_MAX_BYTES=1024 \
+    -e PHP_FPM_LOG_MAX_BYTES=512 \
     -e PHP_FPM_LOG_RETAIN=3 \
     -e PHP_FPM_LOG_COMPRESS=1 \
     "$IMAGE" php-fpm -F)"
 trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
 
 sleep 12
-docker exec "$cid" sh -c 'for i in $(seq 1 120); do echo "rotate-test-line-$i-$(date +%s)" >> storage/logs/php-fpm-access.log; done'
+docker exec "$cid" sh -c 'for i in $(seq 1 200); do echo "rotate-test-line-$i-$(date +%s)" >> storage/logs/php-fpm-access.log; done'
 
 if ! docker exec "$cid" /usr/local/bin/nexshape-rotate-php-fpm-logs.sh; then
     fail "nexshape-rotate-php-fpm-logs.sh exited non-zero"
