@@ -18,10 +18,11 @@ STAGING_VOLUMES = frozenset(
     }
 )
 # Tags explícitas — sem wildcards.
-# alpine-90b43eb = homologada VPS (staging 1 isolado; commit empacotado 90b43eb).
-# alpine-e0cadb9 / alpine-poc = rollback staging (reverter NEXSHAPE_PHP_IMAGE no .env).
+# alpine-4b72297 = release seeders/catálogo/Finance Hub (commit de código 4b722974…).
+# alpine-90b43eb / alpine-e0cadb9 / alpine-poc = rollback staging (reverter NEXSHAPE_PHP_IMAGE no .env).
 ALLOWED_IMAGES = frozenset(
     {
+        "nexshape-production-php:alpine-4b72297",
         "nexshape-production-php:alpine-90b43eb",
         "nexshape-production-php:alpine-e0cadb9",
         "nexshape-production-php:alpine-poc",
