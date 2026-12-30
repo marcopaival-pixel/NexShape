@@ -57,7 +57,6 @@ $packets = [
     $buildPacket(4, $paramBody),
     $buildPacket(4, ''),
     $buildPacket(5, ''),
-    $buildPacket(5, ''),
 ];
 if (fwrite($socket, implode('', $packets)) === false) {
     fwrite(STDERR, "failed to send FastCGI request\n");

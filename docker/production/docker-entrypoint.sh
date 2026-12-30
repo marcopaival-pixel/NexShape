@@ -4,6 +4,8 @@ set -eu
 cd /var/www/html
 
 WWW_DATA_USER=www-data
+PHP_FPM_ERROR_LOG=storage/logs/php-fpm-error.log
+PHP_FPM_ACCESS_LOG=storage/logs/php-fpm-access.log
 
 run_as_app_user() {
     if [ "$(id -u)" = "0" ]; then
@@ -73,13 +75,73 @@ wait_for_database() {
 }
 
 ensure_php_fpm_log_files() {
-    for f in storage/logs/php-fpm-error.log storage/logs/php-fpm-access.log; do
-        if [ ! -f "$f" ]; then
-            umask 007
-            : >"$f"
+    www_uid="$(id -u "${WWW_DATA_USER}")"
+    www_gid="$(id -g "${WWW_DATA_USER}")"
+
+    for f in "$PHP_FPM_ERROR_LOG" "$PHP_FPM_ACCESS_LOG"; do
+        if [ -L "$f" ]; then
+            echo "ERRO: ${f} é symlink inesperado — recusado" >&2
+            exit 1
         fi
-        chmod 660 "$f" 2>/dev/null || true
+        if [ -e "$f" ] && [ ! -f "$f" ]; then
+            echo "ERRO: ${f} existe mas não é ficheiro regular" >&2
+            exit 1
+        fi
+
+        if [ ! -f "$f" ]; then
+            old_umask="$(umask)"
+            umask 007
+            touch "$f"
+            umask "$old_umask"
+        fi
+
+        if ! chmod 660 "$f"; then
+            echo "ERRO: chmod 660 falhou em ${f} (uid=$(id -u))" >&2
+            exit 1
+        fi
+
+        owner_uid="$(stat -c '%u' "$f")"
+        owner_gid="$(stat -c '%g' "$f")"
+        if [ "$owner_uid" != "$www_uid" ] || [ "$owner_gid" != "$www_gid" ]; then
+            if [ "$(id -u)" = "0" ]; then
+                if ! chown "${WWW_DATA_USER}:${WWW_DATA_USER}" "$f"; then
+                    echo "ERRO: chown ${WWW_DATA_USER} falhou em ${f}" >&2
+                    exit 1
+                fi
+            else
+                echo "ERRO: ${f} owner ${owner_uid}:${owner_gid}, esperado ${www_uid}:${www_gid}" >&2
+                exit 1
+            fi
+        fi
+
+        perms="$(stat -c '%a' "$f")"
+        if [ "$perms" != "660" ]; then
+            echo "ERRO: ${f} mode ${perms}, esperado 660" >&2
+            exit 1
+        fi
+
+        if [ "$(id -u)" = "$www_uid" ]; then
+            if ! sh -c ": >>'${f}' && touch '${f}.nexshape-write-test' && rm -f '${f}.nexshape-write-test'"; then
+                echo "ERRO: escrita falhou em ${f} (uid=www-data)" >&2
+                exit 1
+            fi
+        elif ! gosu "${WWW_DATA_USER}" sh -c ": >>'${f}' && touch '${f}.nexshape-write-test' && rm -f '${f}.nexshape-write-test'"; then
+            echo "ERRO: www-data não consegue escrever em ${f}" >&2
+            exit 1
+        fi
     done
+}
+
+php_fpm_logrotate_loop() {
+  interval="${PHP_FPM_LOGROTATE_INTERVAL_SEC:-3600}"
+  (
+      while true; do
+          sleep "$interval"
+          if command -v nexshape-rotate-php-fpm-logs.sh >/dev/null 2>&1; then
+              nexshape-rotate-php-fpm-logs.sh || echo "Aviso: nexshape-rotate-php-fpm-logs falhou (continua)" >&2
+          fi
+      done
+  ) &
 }
 
 bootstrap_app() {
@@ -124,6 +186,7 @@ wait_for_database
 if [ "${1:-}" = "php-fpm" ]; then
     ensure_php_fpm_log_files
     bootstrap_app
+    php_fpm_logrotate_loop
 fi
 
 worker_heartbeat_loop() {

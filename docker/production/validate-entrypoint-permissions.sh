@@ -69,7 +69,7 @@ if ! gosu www-data sh -c 'touch bootstrap/cache/.nexshape-entrypoint-write-test 
 fi
 
 # Smoke: root → gosu www-data → gosu-inner → exec (sem sobrescrever ENTRYPOINT).
-export APP_KEY="${NEXSHAPE_TEST_APP_KEY:-base64:dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGU=}"
+export APP_KEY="${NEXSHAPE_TEST_APP_KEY:-base64:2fl+KtvkdphvQyEfm3rpsGEHFVlY2oWdt0X45N5AaxE=}"
 export DB_CONNECTION=sqlite
 export RUN_MIGRATIONS=false
 export OPTIMIZE_ON_START=false

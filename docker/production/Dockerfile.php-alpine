@@ -128,15 +128,23 @@ RUN mkdir -p \
 
 COPY docker/production/validate-build-arch-alpine.sh /usr/local/bin/nexshape-validate-build-arch.sh
 COPY docker/production/validate-entrypoint-permissions.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh
+COPY docker/production/php-fpm-opcache-probe.php /var/www/html/storage/framework/nexshape-opcache-probe.php
 COPY docker/production/validate-php-fpm-runtime.sh /usr/local/bin/nexshape-validate-php-fpm-runtime.sh
+COPY docker/production/nexshape-validate-test-app-key.sh /usr/local/bin/nexshape-validate-test-app-key.sh
 COPY docker/production/nexshape-php-fpm-fcgi-ping.php /usr/local/bin/nexshape-php-fpm-fcgi-ping.php
+COPY docker/production/nexshape-fcgi-ping.sh /usr/local/bin/nexshape-fcgi-ping.sh
+COPY docker/production/nexshape-rotate-php-fpm-logs.sh /usr/local/bin/nexshape-rotate-php-fpm-logs.sh
+RUN chown www-data:www-data /var/www/html/storage/framework/nexshape-opcache-probe.php \
+    && chmod 0640 /var/www/html/storage/framework/nexshape-opcache-probe.php
 RUN chmod 0755 /usr/local/bin/nexshape-validate-build-arch.sh /usr/local/bin/nexshape-validate-entrypoint-permissions.sh \
-    /usr/local/bin/nexshape-validate-php-fpm-runtime.sh /usr/local/bin/nexshape-php-fpm-fcgi-ping.php \
+    /usr/local/bin/nexshape-validate-php-fpm-runtime.sh /usr/local/bin/nexshape-validate-test-app-key.sh \
+    /usr/local/bin/nexshape-php-fpm-fcgi-ping.php /usr/local/bin/nexshape-fcgi-ping.sh \
+    /usr/local/bin/nexshape-rotate-php-fpm-logs.sh \
     && apk add --no-cache file fcgi \
     && nexshape-validate-build-arch.sh \
     && nexshape-validate-entrypoint-permissions.sh \
     && nexshape-validate-php-fpm-runtime.sh \
-    && apk del --no-cache file fcgi \
+    && apk del --no-cache file \
     && rm -rf /var/cache/apk/* \
     && chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
