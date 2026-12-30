@@ -165,6 +165,12 @@ jobs:
       - name: Staging homolog validate (production Dockerfiles integration)
         run: bash docker/staging/test-staging-homolog-validate-production-integration.sh
 
+      - name: Staging homolog scan script (regressão FastCGI + exit 0/1/2 mock)
+        run: bash docker/staging/test-staging-homolog-scan.sh
+
+      - name: Staging homolog scan (Docker real + scanners mock)
+        run: bash docker/staging/test-staging-homolog-scan-docker-integration.sh
+
   staging-ingress:
     runs-on: ubuntu-latest
     defaults:
