@@ -78,7 +78,12 @@ docker run --rm nexshape-production-web:4b72297 \
 Gerar `APP_KEY` se necessário:
 
 ```bash
-docker compose -p nexshape-staging-1 -f docker/compose.staging.yaml --env-file docker/.env.staging \
+# Compose completo: ver docker/staging/staging-compose-lib.sh (3 overlays obrigatórios)
+docker compose -p nexshape-staging-1 \
+  -f docker/compose.staging.yaml \
+  -f docker/compose.staging.network-internal.yaml \
+  -f docker/compose.staging.resource-limits.yaml \
+  --env-file docker/.env.staging \
   run --rm --no-deps php php artisan key:generate --show
 ```
 
@@ -139,7 +144,7 @@ Registrar cada teste em `NEXSHAPE_STAGING_EVIDENCE` (screenshot, log, comando + 
 | C6 | IA | Chamada com crédito teste ou mock | Log audit |
 | C7 | Upload GD/EXIF | JPEG/PNG + thumb | Path `storage/app` |
 | C8 | PDF | Documento com fontes | PDF válido |
-| C9 | Filas / schedule | `queue:work` processa job; `schedule:work` único; `schedule:list` **sem** `pulse:work`; overlay `compose.staging.resource-limits.yaml`; coleta `test-scheduler-stability.sh` ≥60 min | TSV estabilidade + `docker stats` scheduler |
+| C9 | Filas / schedule | `queue:work` processa job; `schedule:work` único; `schedule:list` **sem** `pulse:work`; overlays rede+limites; `test-scheduler-stability.sh` ≥60 min com exit **0** (PASS) | `samples.tsv`, `summary.json`, `report.txt` |
 | C10 | Reverb | WS `127.0.0.1:18082` | Cliente conecta |
 | C11 | HTTPS / cURL | TLS para API externa | Sem erro SSL |
 | C12 | Redis | cache/fila/sessão | `redis-cli` keys |

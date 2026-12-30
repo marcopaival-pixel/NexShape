@@ -83,6 +83,15 @@ class ScheduleArchitectureTest extends TestCase
         }
     }
 
+    public function test_scheduled_task_inventory_count(): void
+    {
+        $this->assertCount(
+            13,
+            $this->scheduledEvents(),
+            'Inventário canónico: 13 tarefas em NexShapeSchedule (ver docs/incidents/SCHEDULER_OOM_2026-12-30.md).'
+        );
+    }
+
     public function test_overlapping_mutex_expires_within_one_day(): void
     {
         foreach ($this->scheduledEvents() as $event) {

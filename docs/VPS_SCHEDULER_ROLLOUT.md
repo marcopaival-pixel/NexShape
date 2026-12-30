@@ -1,4 +1,4 @@
-# Procedimento VPS — correção Scheduler / Pulse (PR #26)
+# Procedimento VPS — correção Scheduler / Pulse (PR #26 → hardening PR #27)
 
 **Não activar ingress HTTPS** durante este rollout (correcção do scheduler). Manter `NEXSHAPE_STAGING_INGRESS` desligado.
 
@@ -113,7 +113,16 @@ bash docker/staging/test-scheduler-stability.sh 60 60
 echo $?   # deve ser 0
 ```
 
-Critérios automáticos: ver cabeçalho do script (`summary.txt` no directório de evidência).
+Critérios automáticos: `report.txt`, `summary.json` e `samples.tsv` no directório de evidência.
+
+| Veredito | Exit | Significado |
+|----------|------|-------------|
+| PASS | 0 | Homologação de estabilidade aprovada |
+| FAIL | 1 | Critério violado (processos, OOM, health, limites, …) |
+| INTERRUPTED | 2 | Teste interrompido — **nunca** aprovar |
+| INCONCLUSIVE | 3 | Coleta incompleta ou dmesg indisponível |
+
+Selftest local/CI: `bash docker/staging/test-scheduler-stability-selftest.sh`.
 
 MySQL pós-OOM: `docs/incidents/MYSQL_POST_OOM_RECOVERY.md`.
 

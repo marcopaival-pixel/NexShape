@@ -54,7 +54,7 @@ Workers **fora** do Schedule: `queue:work`, `schedule:work`, `reverb:start`, `pu
 3. Limites `deploy.resources` em overlays Compose (`docs/DOCKER_RESOURCE_LIMITS.md`).
 4. Entrypoint: SIGTERM encerra heartbeat auxiliar; suporte `pulse:work` como worker long-lived.
 5. Testes PHPUnit `ScheduleArchitectureTest`, `StagingSchedulerIsolationTest`.
-6. Script coleta 60 min: `docker/staging/test-scheduler-stability.sh`.
+6. Script coleta 60 min com critérios automáticos PASS/FAIL/INCONCLUSIVE/INTERRUPTED: `docker/staging/test-scheduler-stability.sh` (PR #27 — `scheduler-stability-lib.sh`).
 
 ## Procedimento VPS (actualização)
 

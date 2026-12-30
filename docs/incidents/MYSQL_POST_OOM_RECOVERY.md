@@ -58,6 +58,19 @@ docker compose ... exec -T php php artisan backup:run --only-db --no-interaction
 
 Staging: destino `local` / volume; confirmar ficheiro em `storage/app`.
 
+### Integridade do ficheiro (SHA256 + restore isolado)
+
+```bash
+# Caminho do zip gerado (Spatie) — ajustar glob
+BACKUP="$(ls -t storage/app/NexShape/*.zip 2>/dev/null | head -1)"
+sha256sum "$BACKUP" | tee "${BACKUP}.sha256"
+
+# Restore de comprovação — container MySQL descartável, NÃO o volume staging
+docker run --rm -v "$(pwd)/storage/app:/backup:ro" mysql:8 bash -c 'echo smoke'
+```
+
+Validar o backup num ambiente **isolado** (novo volume ou máquina de teste). **Não** executar `mysqlcheck --repair` nem `innodb_force_recovery` como rotina.
+
 ## 7. Se MySQL não arrancar
 
 1. Manter **scheduler parado** (`docker compose stop scheduler`).

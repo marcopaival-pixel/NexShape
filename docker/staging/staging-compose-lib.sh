@@ -10,6 +10,10 @@ STAGING_COMPOSE_FILE="${STAGING_COMPOSE_FILE:-${STAGING_REPO_ROOT}/docker/compos
 STAGING_COMPOSE_NETWORK_INTERNAL="${STAGING_COMPOSE_NETWORK_INTERNAL:-${STAGING_REPO_ROOT}/docker/compose.staging.network-internal.yaml}"
 STAGING_COMPOSE_RESOURCE_LIMITS="${STAGING_COMPOSE_RESOURCE_LIMITS:-${STAGING_REPO_ROOT}/docker/compose.staging.resource-limits.yaml}"
 STAGING_COMPOSE_INGRESS="${STAGING_COMPOSE_INGRESS:-${STAGING_REPO_ROOT}/docker/compose.staging.ingress.yaml}"
+STAGING_BACKEND_NETWORK_NAME="${STAGING_BACKEND_NETWORK_NAME:-nexshape-staging-1-net}"
+
+# Homologação privada (túnel SSH): compose.staging.yaml + network-internal + resource-limits
+# Homologação HTTPS: os três anteriores + compose.staging.ingress.yaml (NEXSHAPE_STAGING_INGRESS=1 — só manual)
 
 staging_compose_required_files_exist() {
     local f
