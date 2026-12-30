@@ -13,7 +13,8 @@ INTERVAL_SEC="${2:-60}"
 stability_validate_args "$DURATION_MIN" "$INTERVAL_SEC"
 
 ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-${REPO_ROOT}/docker/.env.staging}"
-PROJECT="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+STAGING_COMPOSE_PROJECT_NAME="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+PROJECT="$STAGING_COMPOSE_PROJECT_NAME"
 OUT_DIR="${NEXSHAPE_STABILITY_EVIDENCE:-${REPO_ROOT}/NEXSHAPE_STABILITY_EVIDENCE}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_DIR="${OUT_DIR}/scheduler-stability-${STAMP}"
@@ -26,9 +27,13 @@ META_JSON="${RUN_DIR}/meta.json"
 
 # shellcheck source=docker/staging/staging-compose-lib.sh
 . "${REPO_ROOT}/docker/staging/staging-compose-lib.sh"
-export NEXSHAPE_STAGING_PROJECT="$PROJECT"
+export STAGING_REPO_ROOT="$REPO_ROOT"
+# shellcheck source=docker/staging/staging-guards.sh
+. "${REPO_ROOT}/docker/staging/staging-guards.sh"
+PROJECT_NAME="$PROJECT"
+staging_admin_entry_init
 export ENV_FILE
-staging_compose_build_cmd
+staging_admin_build_compose_cmd
 COMPOSE=( "${STAGING_COMPOSE_CMD[@]}" )
 
 if [ ! -f "$ENV_FILE" ]; then

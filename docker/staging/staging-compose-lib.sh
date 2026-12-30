@@ -30,12 +30,16 @@ staging_compose_required_files_exist() {
     return 0
 }
 
+_staging_compose_project_name() {
+    printf '%s' "${STAGING_COMPOSE_PROJECT_NAME:-${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}}"
+}
+
 # Preenche STAGING_COMPOSE_CMD (array) — project, ficheiros, --env-file.
-# Variáveis: ENV_FILE, NEXSHAPE_STAGING_PROJECT (default nexshape-staging-1).
+# Variáveis: ENV_FILE; projeto via STAGING_COMPOSE_PROJECT_NAME (preferido) ou NEXSHAPE_STAGING_PROJECT.
 staging_compose_build_cmd() {
     staging_compose_required_files_exist || return 1
     STAGING_COMPOSE_CMD=(
-        docker compose -p "${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+        docker compose -p "$(_staging_compose_project_name)"
         -f "$STAGING_COMPOSE_FILE"
         -f "$STAGING_COMPOSE_NETWORK_INTERNAL"
         -f "$STAGING_COMPOSE_RESOURCE_LIMITS"
@@ -45,4 +49,9 @@ staging_compose_build_cmd() {
         STAGING_COMPOSE_CMD+=(-f "$STAGING_COMPOSE_INGRESS")
     fi
     return 0
+}
+
+# Montagem centralizada do array Compose após staging_admin_entry_init (staging-guards.sh).
+staging_admin_build_compose_cmd() {
+    staging_compose_build_cmd
 }

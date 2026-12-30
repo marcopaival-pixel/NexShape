@@ -15,7 +15,11 @@ fi
 # shellcheck source=docker/staging/staging-compose-lib.sh
 . "${REPO_ROOT}/docker/staging/staging-compose-lib.sh"
 export STAGING_REPO_ROOT="$REPO_ROOT"
-export NEXSHAPE_STAGING_PROJECT="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+STAGING_COMPOSE_PROJECT_NAME="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+PROJECT_NAME="$STAGING_COMPOSE_PROJECT_NAME"
+# shellcheck source=docker/staging/staging-guards.sh
+. "${REPO_ROOT}/docker/staging/staging-guards.sh"
+staging_admin_entry_init
 export NEXSHAPE_STAGING_INGRESS=0
 
 echo "==> 1) Remover rota Traefik staging"
@@ -32,7 +36,7 @@ chmod 600 "$ENV_FILE"
 
 echo "==> 4) Parar scheduler corrigido (preservar demais serviços)"
 export ENV_FILE
-staging_compose_build_cmd
+staging_admin_build_compose_cmd
 COMPOSE=( "${STAGING_COMPOSE_CMD[@]}" )
 "${COMPOSE[@]}" stop scheduler
 

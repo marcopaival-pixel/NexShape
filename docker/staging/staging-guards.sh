@@ -9,6 +9,40 @@ STAGING_GUARD_VARS=(
     NEXSHAPE_MYSQL_IMAGE NEXSHAPE_REDIS_IMAGE
     NEXSHAPE_STAGING_PROJECT
 )
+# Preenchido por staging_snapshot_external_shell_guard_vars (só variáveis já exportadas no shell de entrada).
+_STAGING_EXTERNAL_GUARD_SNAPSHOT=()
+_STAGING_GUARD_SNAPSHOT_DONE=""
+
+# Regista variáveis de proteção presentes no ambiente antes de qualquer export interno dos scripts.
+staging_snapshot_external_shell_guard_vars() {
+    if [ -n "${_STAGING_GUARD_SNAPSHOT_DONE:-}" ]; then
+        return 0
+    fi
+    local v
+    _STAGING_EXTERNAL_GUARD_SNAPSHOT=()
+    for v in "${STAGING_GUARD_VARS[@]}"; do
+        if [ -n "${!v-}" ]; then
+            _STAGING_EXTERNAL_GUARD_SNAPSHOT+=("$v")
+        fi
+    done
+    _STAGING_GUARD_SNAPSHOT_DONE=1
+}
+
+staging_ensure_external_guard_snapshot() {
+    if [ -z "${_STAGING_GUARD_SNAPSHOT_DONE:-}" ]; then
+        staging_snapshot_external_shell_guard_vars
+    fi
+}
+
+# Inicialização comum dos entrypoints administrativos (staging-ops, rollback, etc.).
+# Chamar imediatamente após source deste ficheiro e antes de exportar variáveis da STAGING_GUARD_VARS.
+staging_admin_entry_init() {
+    STAGING_COMPOSE_PROJECT_NAME="${STAGING_COMPOSE_PROJECT_NAME:-${PROJECT_NAME:-nexshape-staging-1}}"
+    PROJECT_NAME="$STAGING_COMPOSE_PROJECT_NAME"
+    staging_snapshot_external_shell_guard_vars
+    # Projeto Compose só via STAGING_COMPOSE_PROJECT_NAME / PROJECT_NAME — não reexportar NEXSHAPE_STAGING_PROJECT.
+    unset NEXSHAPE_STAGING_PROJECT
+}
 
 # Interpreta saída da sonda users: -1 = tabela inexistente; 0+ = contagem; erro de consulta ≠ zero.
 parse_users_table_count_output() {
@@ -67,20 +101,24 @@ resolve_canonical_env() {
 
 reject_shell_env_overrides() {
     local v
-    for v in "${STAGING_GUARD_VARS[@]}"; do
-        if [ -n "${!v-}" ]; then
-            echo "FATAL: variável $v exportada no shell — faça unset $v antes do staging." >&2
-            return 1
-        fi
+    staging_ensure_external_guard_snapshot
+    for v in "${_STAGING_EXTERNAL_GUARD_SNAPSHOT[@]}"; do
+        echo "FATAL: variável $v exportada no shell — faça unset $v antes do staging." >&2
+        return 1
     done
 }
 
 reject_project_name_override() {
+    local compose_project="${STAGING_COMPOSE_PROJECT_NAME:-${PROJECT_NAME:-}}"
     if [ -n "${NEXSHAPE_STAGING_PROJECT:-}" ] && [ "${NEXSHAPE_STAGING_PROJECT}" != "$STAGING_PROJECT_NAME" ]; then
         echo "FATAL: NEXSHAPE_STAGING_PROJECT não pode alterar o projeto (use $STAGING_PROJECT_NAME)" >&2
         return 1
     fi
-    if [ "${PROJECT_NAME}" != "$STAGING_PROJECT_NAME" ]; then
+    if [ -n "$compose_project" ] && [ "$compose_project" != "$STAGING_PROJECT_NAME" ]; then
+        echo "FATAL: projeto Compose deve ser $STAGING_PROJECT_NAME (got: ${compose_project})" >&2
+        return 1
+    fi
+    if [ -n "${PROJECT_NAME:-}" ] && [ "${PROJECT_NAME}" != "$STAGING_PROJECT_NAME" ]; then
         echo "FATAL: projeto Compose deve ser $STAGING_PROJECT_NAME (got: ${PROJECT_NAME})" >&2
         return 1
     fi
@@ -206,7 +244,7 @@ assert_compose_effective_config() {
 
         # shellcheck source=docker/staging/staging-compose-lib.sh
         . "$(dirname "${BASH_SOURCE[0]}")/staging-compose-lib.sh"
-        export NEXSHAPE_STAGING_PROJECT="${STAGING_PROJECT_NAME}"
+        STAGING_COMPOSE_PROJECT_NAME="${STAGING_PROJECT_NAME}"
         staging_compose_build_cmd || exit 1
         compose_cmd=("${STAGING_COMPOSE_CMD[@]}" config --format json)
         if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
@@ -237,6 +275,7 @@ assert_compose_effective_config() {
 }
 
 require_staging_guards() {
+    staging_ensure_external_guard_snapshot
     reject_project_name_override || return 1
     resolve_canonical_env || return 1
     reject_shell_env_overrides || return 1

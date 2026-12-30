@@ -34,6 +34,8 @@
 
 **Guards:** `docker/staging/staging-ops.sh` / `staging-guards.sh` rejeitam `CHANGE_ME`, `APP_KEY` inválida (Base64 → 32 bytes), `DB_DATABASE` ≠ `nexshape_staging`, variáveis críticas exportadas no shell, SSO/Finance Hub ativos, bypass de mock (`NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD` sem `ALLOW`), e config Compose fora da allowlist estrutural (projeto, imagens, volumes, rede, portas `127.0.0.1`, sem socket/bind de produção).
 
+**Inicialização administrativa (PR #31):** os entrypoints (`staging-ops.sh`, `staging-rollback-homolog-https.sh`, `test-scheduler-stability.sh`) chamam `staging_admin_entry_init` em `staging-guards.sh`, que tira um *snapshot* das variáveis de proteção **antes** de qualquer export interno. O projeto Compose usa `STAGING_COMPOSE_PROJECT_NAME` (fixo `nexshape-staging-1`); **não** exporte `NEXSHAPE_STAGING_PROJECT` no shell da VPS — `unset NEXSHAPE_STAGING_PROJECT` e `unset COMPOSE_PROFILES` antes de `validate-config`. A montagem do comando Compose centraliza-se em `staging-compose-lib.sh` (`staging_admin_build_compose_cmd`).
+
 ---
 
 ## 2. Artefatos no repositório
