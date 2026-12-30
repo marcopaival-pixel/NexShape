@@ -274,18 +274,21 @@ assert_expected_sha "echo asset" "$echo_hash_web" "$NEXSHAPE_EXPECT_ECHO_ASSET_S
 echo_bundle="$(read_file_from_image "$WEB_IMAGE" "$echo_asset")" ||
     operational_fail "ler bundle echo na imagem web" "$?"
 
-if ! printf '%s' "$echo_bundle" | python3 "$PY_LIB" reverb-bundle \
+set +e
+printf '%s' "$echo_bundle" | python3 "$PY_LIB" reverb-bundle \
     --ws-host "$VITE_REVERB_HOST" \
     --ws-port "$VITE_REVERB_PORT" \
     --scheme "$VITE_REVERB_SCHEME" \
-    --app-key "$VITE_REVERB_APP_KEY"; then
-    rc=$?
-    case "$rc" in
+    --app-key "$VITE_REVERB_APP_KEY"
+reverb_rc=$?
+set -e
+if [ "$reverb_rc" -ne 0 ]; then
+    case "$reverb_rc" in
         10) fail "VITE_REVERB_HOST ausente no bundle echo (${VITE_REVERB_HOST})" ;;
         11) fail "VITE_REVERB_PORT/wssPort incorretos no bundle echo (esperado ${VITE_REVERB_PORT})" ;;
         13) fail "configuração TLS/transporte WebSocket incompatível com ${VITE_REVERB_SCHEME}" ;;
         14) fail "VITE_REVERB_APP_KEY (pública) ausente no bundle echo" ;;
-        *) operational_fail "validar bundle echo (python)" "$rc" ;;
+        *) operational_fail "validar bundle echo (python)" "$reverb_rc" ;;
     esac
 fi
 if [ -n "$VITE_REVERB_APP_KEY" ]; then
@@ -298,22 +301,29 @@ echo "Reverb: host=${VITE_REVERB_HOST} port=${VITE_REVERB_PORT} scheme=${VITE_RE
 echo "==> Ausência de endpoints públicos loopback no build (assets/*.js)"
 asset_js_list="$(img_sh "$WEB_IMAGE" "
     set -eu
-    shopt -s nullglob
     for f in '${ASSETS_DIR}'/*.js; do
+        [ -f \"\$f\" ] || continue
         echo \"\${f#'${BUILD_DIR}/'}\"
     done
 ")" || operational_fail "listar assets JS na imagem web" "$?"
+
+if [ -z "$asset_js_list" ]; then
+    fail "nenhum asset *.js em ${ASSETS_DIR} (build Vite ausente ou diretório vazio)"
+fi
 
 while IFS= read -r js_rel; do
     [ -z "$js_rel" ] && continue
     js_body="$(read_file_from_image "$WEB_IMAGE" "${BUILD_DIR}/${js_rel}")" ||
         operational_fail "ler ${js_rel} na imagem web" "$?"
-    if ! printf '%s' "$js_body" | python3 "$PY_LIB" loopback-one --label "$js_rel"; then
-        rc=$?
-        if [ "$rc" -eq 20 ]; then
+    set +e
+    printf '%s' "$js_body" | python3 "$PY_LIB" loopback-one --label "$js_rel"
+    loop_rc=$?
+    set -e
+    if [ "$loop_rc" -ne 0 ]; then
+        if [ "$loop_rc" -eq 20 ]; then
             fail "referências loopback configuradas como endpoint público no bundle (ver stderr)"
         fi
-        operational_fail "varredura loopback em ${js_rel} (python)" "$rc"
+        operational_fail "varredura loopback em ${js_rel} (python)" "$loop_rc"
     fi
 done <<<"$asset_js_list"
 

@@ -33,6 +33,13 @@ SHA256 documentados em `docs/security/STAGING_HTTPS_TRAEFIK.md` §9.1 (caminhos 
 - PWA: `20c32954b1b27a00a3510b6972bbc6361a027988025162f57c510397650ea885`
 - Echo: `50e615e32c87c1f44718ac6cdd4f1d3ca3f38147bb7c9a40e6b558a3261f1baf`
 
+## PR #24 — Reverb portas string + exit codes + POSIX sh
+
+- **Causa**: validação Reverb usava substring `wsPort:443` numérica; build real minifica `wsPort:"443"`. Regex também ignorava bloco efetivo vs defaults Pusher (`wsPort:80`).
+- **Correções**: `extract_effective_reverb_regions` + portas após `wsHost`; `if ! python` → captura `reverb_rc`/`loop_rc`; `shopt` → `[ -f ]` no Ash; assets vazios → fail explícito.
+- **Testes**: +9 casos unitários; regressão mock (string ports, 4430, assets vazio, rc 11 funcional, BusyBox); integração Dockerfiles produção (`test-staging-homolog-validate-production-integration.sh`).
+
 ## Base
 
 - PR #22 merge na main: `bb2ccd61209a23a48da8ecdd6455cccfe2447095`
+- PR #23 merge na main: `83ec80418a2b8ea30ea8b3f195cac5e482918fd3`
