@@ -1,9 +1,10 @@
 # Plano executável — homologação funcional staging 1 (C1–C15)
 
 **Prioridade:** imediata (paralelo ao aguardo upstream SQLite Alpine).  
-**Imagem PHP (homologada):** `nexshape-production-php:alpine-e0cadb9` — commit `e0cadb9`, ID `sha256:9c635acd…50db0` (build/validação VPS, PHP 8.3.38, Laravel 12.78.0).  
-**Rollback staging (allowlist):** `nexshape-production-php:alpine-poc` — somente reverter tag no `.env.staging` da VPS, sem alterar guards Strict.  
-**Imagens fixas na VPS (sem rebuild nesta fase):** PHP `alpine-e0cadb9`, Web `7218ea4`, MySQL/Redis `c197221`, `NEXSHAPE_PULL_POLICY=never`.  
+**Imagem PHP (homologada — exclusiva staging 1 isolado):** `nexshape-production-php:alpine-90b43eb` — commit empacotado `90b43eb1a448c98897c519cf1cf41464129de0c2`, ID `sha256:9fc53a47db63099e8185c0c3882ed8f7ede624d41af4d3098f9aa066d8c7a7b3` (build/validação VPS **2026-12-29**, `linux/amd64`, 742669126 bytes). **Não** autorizada em produção Coolify Strict.  
+**Rollback staging (allowlist):** `nexshape-production-php:alpine-e0cadb9` ou `nexshape-production-php:alpine-poc` — reverter `NEXSHAPE_PHP_IMAGE` no `docker/.env.staging` da VPS, sem alterar guards Strict.  
+**Imagens fixas na VPS (sem rebuild nesta fase):** PHP `alpine-90b43eb`, Web `7218ea4`, MySQL/Redis `c197221`, `NEXSHAPE_PULL_POLICY=never`.  
+**Vulnerabilidades residuais (VPS, mesma ordem da imagem anterior):** Grype **0** Critical, **2** High (`sqlite-libs` FTS5 — ver [PHP_ALPINE_VALIDATION.md](./PHP_ALPINE_VALIDATION.md) §B.1), **15** Medium; Trivy **0** High/Critical (exit 0). Não classificadas como falso positivo — aceitas só para homologação isolada até upstream Alpine/SQLite.  
 **Rede:** aplicar override `docker/compose.staging.network-internal.yaml` (`internal: true` na config efetiva).  
 **Segurança:** reprovações de política documentadas em [SECURITY_FINAL_BLOCKERS.md](./SECURITY_FINAL_BLOCKERS.md) — **NO-GO produção** inalterado.  
 **Compose produção:** **não** modificado — usar somente `docker/compose.staging.yaml`.

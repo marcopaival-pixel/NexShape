@@ -1,7 +1,8 @@
 # Matriz de validação — PHP Alpine POC
 
 **Imagem POC:** `nexshape-production-php:alpine-poc`  
-**Imagem staging 1 homologada (VPS):** `nexshape-production-php:alpine-e0cadb9` — commit `e0cadb90cbd48c24a82a47f6c82a060a872e736c`, digest `sha256:9c635acdff8e80efb2b19bf1e71a260f702d80c053f454795f02d5aa1df50db0` (allowlist + rollback `alpine-poc` em `validate-compose-config.py`).  
+**Imagem staging 1 homologada (VPS):** `nexshape-production-php:alpine-90b43eb` — commit empacotado `90b43eb1a448c98897c519cf1cf41464129de0c2`, digest `sha256:9fc53a47db63099e8185c0c3882ed8f7ede624d41af4d3098f9aa066d8c7a7b3`, 742669126 bytes, `linux/amd64` (**autorização exclusiva homologação isolada** — allowlist `validate-compose-config.py`; rollback `alpine-e0cadb9` / `alpine-poc`).  
+**Rollback anterior:** `nexshape-production-php:alpine-e0cadb9` — commit `e0cadb9`, digest `sha256:9c635acd…50db0` (permanece na allowlist).  
 **Branch:** `security/poc-php-alpine-production`  
 **Commit de referência (ajustes pontuais):** `e4a04f5b8d8bfc44d74ee7011c4a64d3ed2ea104`  
 **Ambiente alvo dos testes funcionais:** staging / compose de teste (nunca produção Coolify com Strict em NO-GO).
@@ -33,8 +34,8 @@ Legenda: ✅ executado · ⏳ pendente · 🚫 fora do escopo desta POC
 | ID | Critério | Como validar | Status |
 |----|----------|--------------|--------|
 | B1 | Syft SBOM | `validate-alpine-poc.sh` → `integrated-scan/` | ✅ VPS **2026-12-29** (scanner integrado) |
-| B2 | Grype (sem exclusões genéricas) | idem | ✅ VPS — **0 Critical, 2 High** (`sqlite-libs`); dev confirma ordem |
-| B3 | Trivy HIGH/CRITICAL | idem | ✅ VPS — **0** High/Critical |
+| B2 | Grype (sem exclusões genéricas) | idem | ✅ VPS **2026-12-29** `alpine-90b43eb` — **0 Critical, 2 High, 15 Medium** (`sqlite-libs` + demais); mesma ordem que `alpine-e0cadb9` |
+| B3 | Trivy HIGH/CRITICAL | idem | ✅ VPS `alpine-90b43eb` — **0** High/Critical, exit 0 |
 | B4 | Comparar contagens vs `112eb82` | Relatórios em `/root/nexshape-security/alpine-poc-*` | ⏳ export side-by-side Debian ref |
 | B5 | `composer audit` | `validate-alpine-poc.sh` (`docker cp` + `composer:2`) | ✅ Dev **2026-12-29** — *No security vulnerability advisories found* |
 | B6 | Scanner integrado produção | `scan-production-images.sh` inalterado | 🚫 POC não substitui as 4 imagens prod |

@@ -17,9 +17,12 @@ STAGING_VOLUMES = frozenset(
         "nexshape-staging-1-bootstrap-cache",
     }
 )
-# Tags explícitas — sem wildcards. alpine-poc = rollback staging; alpine-e0cadb9 = homologada VPS.
+# Tags explícitas — sem wildcards.
+# alpine-90b43eb = homologada VPS (staging 1 isolado; commit empacotado 90b43eb).
+# alpine-e0cadb9 / alpine-poc = rollback staging (reverter NEXSHAPE_PHP_IMAGE no .env).
 ALLOWED_IMAGES = frozenset(
     {
+        "nexshape-production-php:alpine-90b43eb",
         "nexshape-production-php:alpine-e0cadb9",
         "nexshape-production-php:alpine-poc",
         "nexshape-production-web:7218ea4",
