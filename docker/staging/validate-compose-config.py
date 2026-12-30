@@ -9,6 +9,14 @@ from typing import Any
 
 STAGING_PROJECT = "nexshape-staging-1"
 STAGING_NETWORK = "nexshape-staging-1-net"
+STAGING_INGRESS_NETWORK = "nexshape-staging-1-ingress"
+STAGING_INGRESS_COMPOSE_KEY = "nexshape-staging-ingress"
+INGRESS_SERVICES = frozenset({"web", "reverb"})
+INGRESS_DNS_ALIASES = {
+    "web": frozenset({"nexshape-staging-web"}),
+    "reverb": frozenset({"nexshape-staging-reverb"}),
+}
+BACKEND_ONLY_SERVICES = frozenset({"mysql", "redis", "php", "queue", "scheduler"})
 STAGING_VOLUMES = frozenset(
     {
         "nexshape-staging-1-mysql",
@@ -33,11 +41,14 @@ ALLOWED_IMAGES = frozenset(
         "nexshape-production-php:alpine-64390bf",
         "nexshape-production-php:alpine-d88f7bb",
         "nexshape-production-php:alpine-4b72297",
+        "nexshape-production-php:alpine-staging-https-1",
         "nexshape-production-php:alpine-90b43eb",
         "nexshape-production-php:alpine-e0cadb9",
         "nexshape-production-php:alpine-poc",
         "nexshape-production-web:4b72297",
         "nexshape-production-web:7218ea4",
+        # Homolog HTTPS (build manual VPS — ver docker/staging/build-staging-homolog-images.sh)
+        "nexshape-production-web:staging-https-1",
         "nexshape-production-mysql:c197221",
         "nexshape-production-redis:c197221",
     }
@@ -76,25 +87,61 @@ def _check_project(cfg: dict[str, Any]) -> None:
         _fail(f"projeto Compose deve ser {STAGING_PROJECT} (got: {cfg.get('name')!r})")
 
 
+def _ingress_enabled(cfg: dict[str, Any]) -> bool:
+    networks = cfg.get("networks") or {}
+    for _key, net in networks.items():
+        if isinstance(net, dict) and (net.get("name") or _key) == STAGING_INGRESS_NETWORK:
+            return True
+    return False
+
+
+def _service_network_aliases(svc: dict[str, Any], net_key: str) -> set[str]:
+    nets = svc.get("networks") or {}
+    entry = nets.get(net_key)
+    if entry is None:
+        return set()
+    if entry is None or entry is True:
+        return set()
+    if isinstance(entry, dict):
+        aliases = entry.get("aliases") or []
+        return {str(a) for a in aliases}
+    return set()
+
+
 def _check_networks(cfg: dict[str, Any]) -> None:
     networks = cfg.get("networks") or {}
     if not networks:
         _fail("nenhuma rede definida na config efetiva")
     names = set()
-    for _key, net in networks.items():
+    ingress = _ingress_enabled(cfg)
+    for key, net in networks.items():
         if not isinstance(net, dict):
             _fail("entrada de rede inválida")
-        if net.get("external"):
-            _fail("rede externa não permitida no staging 1")
-        name = net.get("name") or _key
+        name = net.get("name") or key
         names.add(name)
-        if name == STAGING_NETWORK and net.get("internal") is not True:
-            _fail(
-                f"rede {STAGING_NETWORK} deve ter internal=true "
-                "(override docker/compose.staging.network-internal.yaml)"
-            )
-    if names != {STAGING_NETWORK}:
-        _fail(f"rede exclusiva deve ser {STAGING_NETWORK} (got: {sorted(names)})")
+        if name == STAGING_NETWORK:
+            if net.get("internal") is not True:
+                _fail(
+                    f"rede {STAGING_NETWORK} deve ter internal=true "
+                    "(override docker/compose.staging.network-internal.yaml)"
+                )
+            if net.get("external"):
+                _fail(f"rede {STAGING_NETWORK} não pode ser external")
+            continue
+        if name == STAGING_INGRESS_NETWORK:
+            if not ingress:
+                _fail("rede de ingresso definida sem topologia ingress esperada")
+            if net.get("external") is not True:
+                _fail(
+                    f"rede {STAGING_INGRESS_NETWORK} deve ser external=true "
+                    "(criada na VPS com docker network create)"
+                )
+            continue
+        _fail(f"rede não autorizada: {name}")
+
+    expected = {STAGING_NETWORK, STAGING_INGRESS_NETWORK} if ingress else {STAGING_NETWORK}
+    if names != expected:
+        _fail(f"redes esperadas {sorted(expected)} (got: {sorted(names)})")
 
 
 def _check_volumes_top(cfg: dict[str, Any]) -> None:
@@ -143,9 +190,32 @@ def _check_services(cfg: dict[str, Any]) -> None:
             _fail(f"serviço {svc_name!r} sem image")
         _assert_image_allowed(svc_name, image)
 
-        for net in (svc.get("networks") or {}).keys():
-            if net != "nexshape-staging":
-                _fail(f"serviço {svc_name!r} usa rede inesperada: {net}")
+        ingress = _ingress_enabled(cfg)
+        net_keys = set((svc.get("networks") or {}).keys())
+        if ingress:
+            if svc_name in INGRESS_SERVICES:
+                if net_keys != {"nexshape-staging", STAGING_INGRESS_COMPOSE_KEY}:
+                    _fail(
+                        f"serviço {svc_name!r} deve usar nexshape-staging + "
+                        f"{STAGING_INGRESS_COMPOSE_KEY} (got: {sorted(net_keys)})"
+                    )
+                aliases = _service_network_aliases(svc, STAGING_INGRESS_COMPOSE_KEY)
+                if aliases != INGRESS_DNS_ALIASES[svc_name]:
+                    _fail(
+                        f"aliases DNS de ingresso em {svc_name!r} devem ser "
+                        f"{sorted(INGRESS_DNS_ALIASES[svc_name])} (got: {sorted(aliases)})"
+                    )
+            elif svc_name in BACKEND_ONLY_SERVICES:
+                if net_keys != {"nexshape-staging"}:
+                    _fail(
+                        f"serviço {svc_name!r} não pode entrar na rede de ingresso "
+                        f"(got: {sorted(net_keys)})"
+                    )
+            else:
+                _fail(f"serviço desconhecido na validação ingress: {svc_name!r}")
+        else:
+            if net_keys != {"nexshape-staging"}:
+                _fail(f"serviço {svc_name!r} usa rede inesperada: {sorted(net_keys)}")
 
         for port in svc.get("ports") or []:
             if isinstance(port, dict):

@@ -6,13 +6,19 @@ on:
     paths:
       - 'backend/**'
       - 'docker/staging/**'
+      - 'docker/traefik/**'
+      - 'docker/compose.staging*.yaml'
       - 'docker/env.staging.example'
+      - 'docs/security/STAGING_HTTPS_TRAEFIK.md'
       - '.github/workflows/backend-ci.yml'
   pull_request:
     paths:
       - 'backend/**'
       - 'docker/staging/**'
+      - 'docker/traefik/**'
+      - 'docker/compose.staging*.yaml'
       - 'docker/env.staging.example'
+      - 'docs/security/STAGING_HTTPS_TRAEFIK.md'
       - '.github/workflows/backend-ci.yml'
 
 defaults:
@@ -135,6 +141,26 @@ jobs:
       - uses: actions/checkout@v4
       - name: Staging ops guards and compose validator
         run: bash docker/staging/test-staging-ops.sh
+
+  staging-ingress:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - name: Staging HTTPS Traefik and ingress topology tests
+        run: bash docker/staging/test-staging-ingress.sh
+
+  staging-traefik-disposable:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - name: Traefik disposable HTTP/BasicAuth/reconcile tests
+        run: bash docker/staging/test-staging-traefik-disposable.sh
 
   frontend-build:
     runs-on: ubuntu-latest

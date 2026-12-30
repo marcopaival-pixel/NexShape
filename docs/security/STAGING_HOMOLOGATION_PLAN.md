@@ -42,6 +42,9 @@
 |---------|--------|
 | `docker/compose.staging.yaml` | Stack completa (web, php, queue, scheduler, reverb, mysql, redis) |
 | `docker/compose.staging.network-internal.yaml` | Override VPS — rede `nexshape-staging-1-net` com `internal: true` |
+| `docker/compose.staging.ingress.yaml` | Override VPS — rede `nexshape-staging-1-ingress` (Traefik ↔ web/reverb) |
+| `docker/traefik/nexshape-staging.yaml.template` | Dynamic Traefik homolog HTTPS (instalação manual na VPS) |
+| `docs/security/STAGING_HTTPS_TRAEFIK.md` | HTTPS compartilhado, riscos e procedimento de implantação |
 | `docker/env.staging.example` | Modelo de variáveis — base para `generate-env --write` |
 | `docker/staging/validate-compose-config.py` | Validação estrutural do `docker compose config --format json` |
 | `docker/staging/fixtures/compose-effective-valid.json` | Fixture de config efetiva (testes / referência) |

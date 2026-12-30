@@ -161,6 +161,20 @@ validate_staging_database_name() {
     fi
 }
 
+validate_trusted_proxies_staging() {
+    if [ "${NEXSHAPE_STAGING_INGRESS:-}" != "1" ]; then
+        return 0
+    fi
+  local tp script_dir
+    tp="$(env_var_from_file TRUSTED_PROXIES)"
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "FATAL: python3 necessário para TRUSTED_PROXIES" >&2
+        return 1
+    fi
+    python3 "${script_dir}/validate-trusted-proxies.py" "${tp:-}" --ingress-required
+}
+
 validate_no_prod_integrations() {
     local fh sso
     fh="$(env_var_from_file FINANCE_HUB_READ_TOKEN)"
@@ -194,13 +208,20 @@ assert_compose_effective_config() {
         if [ -z "$network_iso" ]; then
             network_iso="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/docker/compose.staging.network-internal.yaml"
         fi
+        local ingress_override="${COMPOSE_INGRESS_OVERRIDE:-}"
+        if [ -z "$ingress_override" ]; then
+            ingress_override="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/docker/compose.staging.ingress.yaml"
+        fi
         compose_cmd=(
             docker compose -p "$STAGING_PROJECT_NAME"
             -f "$COMPOSE_FILE"
             -f "$network_iso"
             --env-file "$ENV_FILE"
-            config --format json
         )
+        if [ "${NEXSHAPE_STAGING_INGRESS:-}" = "1" ]; then
+            compose_cmd+=(-f "$ingress_override")
+        fi
+        compose_cmd+=(config --format json)
         if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
             compose_cmd=(bash -c "$NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD")
         fi
@@ -232,5 +253,6 @@ require_staging_guards() {
     reject_placeholder_secrets || return 1
     validate_staging_database_name || return 1
     validate_no_prod_integrations || return 1
+    validate_trusted_proxies_staging || return 1
     assert_compose_effective_config || return $?
 }

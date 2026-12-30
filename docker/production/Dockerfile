@@ -35,7 +35,17 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM node:20-bookworm-slim AS frontend
 ARG NEXSHAPE_BUILD_VERSION
-ENV NODE_OPTIONS="--max-old-space-size=2048"
+ARG VITE_BROADCAST_CONNECTION=reverb
+ARG VITE_REVERB_APP_KEY=""
+ARG VITE_REVERB_HOST=""
+ARG VITE_REVERB_PORT=""
+ARG VITE_REVERB_SCHEME=""
+ENV NODE_OPTIONS="--max-old-space-size=2048" \
+    VITE_BROADCAST_CONNECTION="${VITE_BROADCAST_CONNECTION}" \
+    VITE_REVERB_APP_KEY="${VITE_REVERB_APP_KEY}" \
+    VITE_REVERB_HOST="${VITE_REVERB_HOST}" \
+    VITE_REVERB_PORT="${VITE_REVERB_PORT}" \
+    VITE_REVERB_SCHEME="${VITE_REVERB_SCHEME}"
 WORKDIR /build
 COPY backend/package.json backend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \

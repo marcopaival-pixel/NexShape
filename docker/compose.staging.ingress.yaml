@@ -1,0 +1,35 @@
+# Override VPS — ingresso HTTPS via Traefik (Coolify proxy).
+# Pré-requisito: rede externa criada uma vez na VPS:
+#   docker network create --internal nexshape-staging-1-ingress
+#   docker network connect nexshape-staging-1-ingress <container-traefik-coolify>
+#
+# Uso (após docker/compose.staging.yaml + compose.staging.network-internal.yaml):
+#   NEXSHAPE_STAGING_INGRESS=1 bash docker/staging/staging-ops.sh validate-config
+#   docker compose -p nexshape-staging-1 \
+#     -f docker/compose.staging.yaml \
+#     -f docker/compose.staging.network-internal.yaml \
+#     -f docker/compose.staging.ingress.yaml \
+#     --env-file docker/.env.staging up -d
+#
+# Somente web e reverb entram na rede de ingresso; aliases DNS estáveis para o Traefik
+# (sem IP fixo de container). MySQL, Redis, PHP, queue e scheduler permanecem só na rede interna.
+#
+# Ver: docs/security/STAGING_HTTPS_TRAEFIK.md
+
+services:
+  web:
+    networks:
+      nexshape-staging-ingress:
+        aliases:
+          - nexshape-staging-web
+
+  reverb:
+    networks:
+      nexshape-staging-ingress:
+        aliases:
+          - nexshape-staging-reverb
+
+networks:
+  nexshape-staging-ingress:
+    name: nexshape-staging-1-ingress
+    external: true
