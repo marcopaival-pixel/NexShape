@@ -42,9 +42,19 @@ fi
 shift
 entry=""
 image=""
+network_none=0
 while [ \$# -gt 0 ]; do
     case "\$1" in
         --rm) shift ;;
+        --network)
+            if [ "\$2" = "none" ]; then
+                network_none=1
+            else
+                echo "FATAL mock: esperava --network none, recebeu: \$2" >&2
+                exit 97
+            fi
+            shift 2
+            ;;
         --entrypoint)
             entry="\$2"
             shift 2
@@ -64,6 +74,10 @@ while [ \$# -gt 0 ]; do
     esac
 done
 script="\${1:-}"
+if [ "\$network_none" -ne 1 ]; then
+    echo "FATAL mock: --network none obrigatório" >&2
+    exit 96
+fi
 if [ "\$entry" != "sh" ]; then
     echo "FATAL mock: esperava --entrypoint sh, recebeu: \${entry:-<vazio>}" >&2
     exit 98

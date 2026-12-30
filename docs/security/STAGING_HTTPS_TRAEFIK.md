@@ -82,7 +82,7 @@ Todos os routers HTTPS incluem **BasicAuth** (`usersFile` + `removeHeader: true`
 | `docker/staging/staging-proxy-network-reconcile.sh` | Cron pós-recreate `coolify-proxy` |
 | `docker/staging/test-staging-traefik-disposable.sh` | HTTP real (Traefik descartável) |
 | `docker/staging/build-staging-homolog-images.sh` | Build PHP+Web homolog HTTPS |
-| `docker/staging/validate-staging-homolog-build.sh` | Manifest Vite / sem localhost |
+| `docker/staging/validate-staging-homolog-build.sh` | Manifests, Reverb, sem localhost (`--network none`) |
 | `docker/staging/scan-staging-homolog-images.sh` | Grype/Trivy/runtime PHP |
 | `docker/staging/staging-rollback-homolog-https.sh` | Rollback orquestrado |
 | `docker/staging/validate-trusted-proxies.py` | Sem wildcard em `TRUSTED_PROXIES` |
@@ -216,7 +216,7 @@ vendor/bin/phpunit tests/Unit/Http/TrustedProxyHeadersTest.php tests/Unit/Http/T
 | Participantes rede ingress | `validate-network-members` | `staging-ingress.sh diagnose` |
 | Compose isolamento | `validate-compose-config.py` | `validate-config` |
 | TRUSTED_PROXIES sem `*` | `validate-trusted-proxies.py` + PHPUnit | medir subnet Traefik |
-| Vite homolog host / Reverb no bundle | `validate-staging-homolog-build.sh` (`--entrypoint sh`, paths em `/var/www/html`) | pós-build |
+| Vite homolog host / Reverb no bundle | `validate-staging-homolog-build.sh` (`--network none`, `--entrypoint sh`, `/var/www/html`) | pós-build |
 | WS 101 + canais privados | — | browsers + Echo |
 | Grype/Trivy/regressão FPM | script `scan-staging-homolog-images.sh` | evidências em `NEXSHAPE_STAGING_EVIDENCE` |
 
@@ -258,6 +258,36 @@ bash docker/staging/scan-staging-homolog-images.sh \
 ```
 
 Atualizar `docker/.env.staging` (`NEXSHAPE_PHP_IMAGE`, `NEXSHAPE_WEB_IMAGE`) + `TRUSTED_PROXIES` + URLs HTTPS + `REVERB_ALLOWED_ORIGINS=homolog-nexshape.paivatech.com.br`.
+
+**Rebuild:** não é necessário repetir o build das tags `staging-https-1` após correções **somente** do validador, testes e documentação (imagens já homologadas na VPS).
+
+### 9.1 Evidências SHA256 — `staging-https-1` (VPS, 2026-12-30)
+
+Inspeção offline (sem rede), idêntica em `nexshape-production-php:alpine-staging-https-1` e `nexshape-production-web:staging-https-1`:
+
+```bash
+docker run --rm --network none --entrypoint sh IMAGE -c \
+  'sha256sum /var/www/html/public/build/.vite/manifest.json \
+            /var/www/html/public/build/manifest.json \
+            /var/www/html/public/build/assets/echo-Dae7MIBr.js'
+```
+
+| Artefato | Caminho na imagem | SHA256 (completo) |
+|----------|-------------------|-------------------|
+| Manifest Vite | `/var/www/html/public/build/.vite/manifest.json` | `33c508319ad3276ceac3ef1a95720e08b174f0a75cdc2c7dd420cec49a6e4fda` |
+| Manifest aplicação | `/var/www/html/public/build/manifest.json` | `20c32954b1b27a00a3510b6972bbc6361a027988025162f57c510397650ea885` |
+| Asset Echo | `/var/www/html/public/build/assets/echo-Dae7MIBr.js` | `50e615e32c87c1f44718ac6cdd4f1d3ca3f38147bb7c9a40e6b558a3261f1baf` |
+
+Pinar no validador (opcional, mesmo par de imagens):
+
+```bash
+export NEXSHAPE_EXPECT_VITE_MANIFEST_SHA256=33c508319ad3276ceac3ef1a95720e08b174f0a75cdc2c7dd420cec49a6e4fda
+export NEXSHAPE_EXPECT_APP_MANIFEST_SHA256=20c32954b1b27a00a3510b6972bbc6361a027988025162f57c510397650ea885
+export NEXSHAPE_EXPECT_ECHO_ASSET_SHA256=50e615e32c87c1f44718ac6cdd4f1d3ca3f38147bb7c9a40e6b558a3261f1baf
+bash docker/staging/validate-staging-homolog-build.sh \
+  nexshape-production-php:alpine-staging-https-1 \
+  nexshape-production-web:staging-https-1
+```
 
 ---
 
