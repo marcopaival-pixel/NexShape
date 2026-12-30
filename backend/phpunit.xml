@@ -4,12 +4,19 @@
          bootstrap="vendor/autoload.php"
          colors="true">
     <testsuites>
+        <testsuite name="CI-SQLite">
+            <directory>tests/Unit</directory>
+            <directory>tests/Feature</directory>
+            <exclude>tests/Feature/MysqlMigrationChainTest.php</exclude>
+            <exclude>tests/Unit/Seeding/PlanSeederIdempotencyTest.php</exclude>
+        </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
             <exclude>tests/Feature/MysqlMigrationChainTest.php</exclude>
         </testsuite>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
+            <exclude>tests/Unit/Seeding/PlanSeederIdempotencyTest.php</exclude>
         </testsuite>
         <testsuite name="MySQL-Migrations">
             <file>tests/Feature/MysqlMigrationChainTest.php</file>

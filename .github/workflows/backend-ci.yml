@@ -119,8 +119,8 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist
 
-      - name: Run PHPUnit
-        run: php artisan test
+      - name: Run PHPUnit (CI-SQLite, sem skips MySQL)
+        run: vendor/bin/phpunit --testsuite=CI-SQLite
 
       - name: Composer security audit
         continue-on-error: true
