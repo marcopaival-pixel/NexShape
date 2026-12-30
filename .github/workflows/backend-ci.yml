@@ -142,6 +142,9 @@ jobs:
       - name: Staging ops guards and compose validator
         run: bash docker/staging/test-staging-ops.sh
 
+      - name: Staging homolog image validate script (regression)
+        run: bash docker/staging/test-staging-homolog-validate.sh
+
   staging-ingress:
     runs-on: ubuntu-latest
     defaults:
