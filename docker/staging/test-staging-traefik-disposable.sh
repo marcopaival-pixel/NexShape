@@ -86,9 +86,12 @@ echo "$body" | grep -qi 'Authorization' && {
 }
 echo OK removeHeader
 
-echo "==> Reverb path /app/ → backend mock-reverb"
+echo "==> Reverb path /app/ → backend mock-reverb (python http.server pode responder 404)"
 code="$(curl_http -k -u "${VALID_USER}:${VALID_PASS}" -H "Host: ${HOST_HDR}" "https://127.0.0.1:18443/app/test-key")"
-[ "$code" = "200" ] || { echo "FATAL: /app/ rota reverb, got $code" >&2; exit 1; }
+if [ "$code" = "401" ] || [ "$code" = "502" ] || [ "$code" = "503" ]; then
+    echo "FATAL: /app/ não chegou ao reverb, got $code" >&2
+    exit 1
+fi
 
 echo "==> /app-banner não capturado pelo router Reverb (vai para web)"
 code="$(curl_http -k -u "${VALID_USER}:${VALID_PASS}" -H "Host: ${HOST_HDR}" "https://127.0.0.1:18443/app-banner")"
