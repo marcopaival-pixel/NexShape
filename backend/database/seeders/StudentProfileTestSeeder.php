@@ -13,9 +13,10 @@ use App\Models\User;
 use App\Models\UserProfile;
 use App\Models\WaterEntry;
 use App\Models\WeightEntry;
+use App\Support\Seeding\SeederEnvironment;
+use Database\Seeders\Concerns\GuardsSeederEnvironment;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
@@ -24,10 +25,13 @@ use Illuminate\Support\Str;
  * Uso:
  *   php artisan db:seed --class=StudentProfileTestSeeder
  *
- * Senha padrão de todos os usuários QA: Teste@123
+ * Senhas: variável QA_SEED_USER_PASSWORD (ou TEST_SEED_USER_PASSWORD) em staging; local gera aleatória se vazia.
  */
 class StudentProfileTestSeeder extends Seeder
 {
+    use GuardsSeederEnvironment;
+
+    /** @deprecated Use env QA_SEED_USER_PASSWORD — mantido só para compatibilidade de scripts legados em local */
     public const QA_PASSWORD = 'Teste@123';
 
     /** @var array<string, array{email: string, name: string, scenario: string}> */
@@ -81,10 +85,15 @@ class StudentProfileTestSeeder extends Seeder
 
     public function run(): void
     {
+        $this->abortIfProduction();
+        $this->abortUnlessQaEnvironment();
+
         $this->ensureDependencies();
 
-        $freePlan = Plan::where('name', 'Free')->where('type', 'student')->first();
-        $premiumPlan = Plan::where('name', 'Premium')->where('type', 'student')->first();
+        $freePlan = Plan::query()->where('code', 'student_free')->first()
+            ?? Plan::where('name', 'Free')->where('type', 'student')->first();
+        $premiumPlan = Plan::query()->where('code', 'student_premium')->first()
+            ?? Plan::where('name', 'Premium')->where('type', 'student')->first();
 
         if (! $freePlan || ! $premiumPlan) {
             $this->command?->error('Planos Free/Premium não encontrados. Execute: php artisan db:seed --class=PlanSeeder');
@@ -146,8 +155,7 @@ class StudentProfileTestSeeder extends Seeder
                 'academy_company_id' => $clinic?->id,
                 'professional_code' => 'QA-PRO-001',
             ]);
-            $user->password_hash = Hash::make(self::QA_PASSWORD);
-            $user->save();
+            $user->setPlainPassword($this->qaPassword(), SeederEnvironment::appEnv() !== 'local');
         }
 
         $user->assignRole('professional');
@@ -422,15 +430,11 @@ class StudentProfileTestSeeder extends Seeder
 
         if ($user) {
             $user->fill($base);
-            if (! $user->password_hash) {
-                $user->password_hash = Hash::make(self::QA_PASSWORD);
-            }
             $user->save();
         } else {
             $user = new User();
             $user->fill(array_merge($base, ['email' => $meta['email']]));
-            $user->password_hash = Hash::make(self::QA_PASSWORD);
-            $user->save();
+            $user->setPlainPassword($this->qaPassword(), SeederEnvironment::appEnv() !== 'local');
         }
 
         $user->assignRole('aluno');
@@ -525,7 +529,11 @@ class StudentProfileTestSeeder extends Seeder
 
         $this->command->newLine();
         $this->command->info('=== Usuários QA — Perfil Aluno ===');
-        $this->command->info('Senha de todos: '.self::QA_PASSWORD);
+        $this->command->info(
+            SeederEnvironment::appEnv() === 'local'
+                ? 'Senha de todos: '.$this->qaPassword()
+                : 'Senha: variável QA_SEED_USER_PASSWORD (não exibida em staging).'
+        );
         $this->command->newLine();
 
         $rows = [];
@@ -541,6 +549,19 @@ class StudentProfileTestSeeder extends Seeder
         $this->command->line('Demo: http://localhost:8000/demo/start?profile=aluno (demo@nexshape.com.br / demo123)');
         $this->command->line('API:  POST /api/v1/auth/token');
         $this->command->newLine();
-        $this->command->line('Smoke: php artisan app:api:smoke --url=http://localhost:8000 --email=aluno.completo@test.nexshape --password='.self::QA_PASSWORD);
+        if (SeederEnvironment::appEnv() === 'local') {
+            $this->command->line('Smoke: php artisan app:api:smoke --url=http://localhost:8000 --email=aluno.completo@test.nexshape --password='.$this->qaPassword());
+        }
+    }
+
+    private function qaPassword(): string
+    {
+        if (SeederEnvironment::appEnv() === 'local') {
+            $fromEnv = trim((string) env('QA_SEED_USER_PASSWORD', ''));
+
+            return $fromEnv !== '' ? $fromEnv : self::QA_PASSWORD;
+        }
+
+        return SeederEnvironment::syntheticUserPassword('QA_SEED_USER_PASSWORD');
     }
 }

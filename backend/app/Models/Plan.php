@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Plan extends Model
 {
     protected $fillable = [
-        'name', 
+        'code',
+        'name',
         'description',
         'type',
         'price', 
@@ -25,6 +26,7 @@ class Plan extends Model
         'min_professionals',
         'commission_rate',
         'trial_days',
+        'is_active',
     ];
 
     protected $casts = [

@@ -2,90 +2,113 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use App\Models\Plan;
-use App\Models\PaymentWebhookLog;
 use App\Models\AdminSetting;
+use App\Models\PaymentWebhookLog;
+use App\Models\User;
+use App\Support\Seeding\SeederEnvironment;
+use Database\Seeders\Concerns\GuardsSeederEnvironment;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
+/**
+ * Dados fictícios para inspeção de webhooks e painel — apenas local/staging.
+ */
 class TestEnvironmentSeeder extends Seeder
 {
+    use GuardsSeederEnvironment;
+
+    private const SYNTHETIC_PREFIX = 'synthetic_test_';
+
     public function run(): void
     {
-        // 1. Criar Usuário de Teste (Admin)
-        User::updateOrCreate(
-            ['email' => 'teste@nexshape.com.br'],
-            [
+        $this->abortIfProduction();
+        $this->abortUnlessQaEnvironment();
+
+        $password = SeederEnvironment::syntheticUserPassword('TEST_SEED_USER_PASSWORD');
+
+        $user = User::query()->where('email', 'teste@nexshape.com.br')->first();
+        if ($user) {
+            $user->fill([
                 'name' => 'Usuário Beta Tester',
-                'password_hash' => Hash::make('Mudar@123'),
                 'is_admin' => true,
                 'status' => 'active',
-            ]
-        );
+            ]);
+            $user->save();
+        } else {
+            $user = User::create([
+                'name' => 'Usuário Beta Tester',
+                'email' => 'teste@nexshape.com.br',
+                'is_admin' => true,
+                'status' => 'active',
+                'email_verified_at' => now(),
+                'registration_approval_status' => 'approved',
+            ]);
+            $user->setPlainPassword($password, SeederEnvironment::appEnv() !== 'local');
+        }
 
-        // 2. Criar Logs de Webhook para inspeção
-        PaymentWebhookLog::create([
-            'gateway' => 'mercadopago',
-            'event_type' => 'payment.created',
-            'external_id' => 'mp_778899',
-            'payload' => [
-                'action' => 'payment.created',
-                'data' => ['id' => '778899'],
-                'user_id' => '123456789'
-            ],
-            'headers' => [
-                'user-agent' => 'MercadoPago-Webhook/1.0',
-                'x-signature' => 'abc123def456'
-            ],
-            'status_code' => 200,
-            'status_message' => 'OK',
-            'processing_time' => 0.1450,
-            'ip_address' => '127.0.0.1'
+        $this->seedSyntheticWebhookLog('mercadopago', 'payment.created', 'mp_778899', [
+            'action' => 'payment.created',
+            'synthetic' => true,
+            'finance_hub_eligible' => false,
+            'data' => ['id' => '778899'],
         ]);
 
-        PaymentWebhookLog::create([
-            'gateway' => 'asaas',
-            'event_type' => 'PAYMENT_RECEIVED',
-            'external_id' => 'pay_554433',
-            'payload' => [
-                'event' => 'PAYMENT_RECEIVED',
-                'payment' => [
-                    'id' => 'pay_554433',
-                    'customer' => 'cus_001',
-                    'value' => 149.90
-                ]
+        $this->seedSyntheticWebhookLog('asaas', 'PAYMENT_RECEIVED', 'pay_554433', [
+            'event' => 'PAYMENT_RECEIVED',
+            'synthetic' => true,
+            'finance_hub_eligible' => false,
+            'payment' => [
+                'id' => 'pay_554433',
+                'customer' => 'cus_001',
+                'value' => 149.90,
             ],
-            'headers' => [
-                'host' => 'nexshape.com.br',
-                'content-type' => 'application/json'
-            ],
-            'status_code' => 200,
-            'status_message' => 'OK',
-            'processing_time' => 0.0890,
-            'ip_address' => '127.0.0.1'
         ]);
 
-        PaymentWebhookLog::create([
-            'gateway' => 'stripe',
-            'event_type' => 'checkout.session.completed',
-            'external_id' => 'cs_test_9988',
-            'payload' => ['error' => 'Malformed JSON simulation'],
-            'status_code' => 500,
-            'status_message' => 'Internal Server Error',
-            'error' => 'Syntax error: unexpected token { in JSON at position 45',
-            'processing_time' => 0.0120,
-            'ip_address' => '127.0.0.1'
-        ]);
+        $this->seedSyntheticWebhookLog('stripe', 'checkout.session.completed', 'cs_test_9988', [
+            'error' => 'Malformed JSON simulation',
+            'synthetic' => true,
+            'finance_hub_eligible' => false,
+        ], statusCode: 500, statusMessage: 'Internal Server Error', errorMessage: 'Syntax error: unexpected token { in JSON at position 45');
 
-        // 3. Garantir configurações de segurança dinâmicas
         AdminSetting::set('password_min_length', '8');
         AdminSetting::set('password_require_uppercase', 'true');
         AdminSetting::set('password_require_numeric', 'true');
         AdminSetting::set('password_require_special', 'true');
-        
-        // 4. Configurações de Ambiente
-        AdminSetting::set('app_debug', 'true');
-        AdminSetting::set('app_url', 'http://localhost');
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function seedSyntheticWebhookLog(
+        string $gateway,
+        string $eventType,
+        string $externalSuffix,
+        array $payload,
+        int $statusCode = 200,
+        string $statusMessage = 'OK',
+        ?string $errorMessage = null,
+    ): void {
+        $externalId = self::SYNTHETIC_PREFIX.$externalSuffix;
+
+        PaymentWebhookLog::query()->updateOrCreate(
+            [
+                'gateway' => $gateway,
+                'external_id' => $externalId,
+            ],
+            [
+                'event_type' => $eventType,
+                'is_synthetic' => true,
+                'finance_hub_eligible' => false,
+                'payload' => $payload,
+                'headers' => [
+                    'x-nexshape-synthetic' => '1',
+                    'x-finance-hub-skip' => '1',
+                ],
+                'status_code' => $statusCode,
+                'status_message' => $statusMessage,
+                'processing_time' => 0.05,
+                'error' => $errorMessage,
+                'ip_address' => '127.0.0.1',
+            ]
+        );
     }
 }

@@ -98,6 +98,7 @@ return [
 
     'finance_hub' => [
         'read_token' => env('FINANCE_HUB_READ_TOKEN'),
+        'export_sandbox_payments' => filter_var(env('FINANCE_HUB_EXPORT_SANDBOX', false), FILTER_VALIDATE_BOOL),
     ],
 
     'bug_surgeon' => [

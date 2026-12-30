@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Finance;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Services\FinanceHub\FinanceHubEligibilityService;
 use App\Services\FinanceHub\FinancePaymentExporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,8 +23,10 @@ class FinancePaymentsController extends Controller
         $limit = (int) ($validated['limit'] ?? 100);
         [$cursorAt, $cursorId] = $exporter->decodeCursor($validated['cursor'] ?? null);
 
-        $query = Payment::query()
-            ->with(['user:id,academy_company_id'])
+        $query = app(FinanceHubEligibilityService::class)
+            ->scopeEligiblePayments(
+                Payment::query()->with(['user:id,academy_company_id'])
+            )
             ->orderBy('updated_at')
             ->orderBy('id');
 

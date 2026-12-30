@@ -29,6 +29,10 @@ Resposta: `{ schema_version, data[], pagination: { next_cursor, has_more, as_of 
 
 Cada item inclui `external_key` no namespace `company:{academy_company_id}:payment:{gateway}:{gateway_id}`, `amount_minor` em centavos, `scope: own_revenue`.
 
+Somente pagamentos com `finance_hub_eligible = 1` e `data_origin` diferente de `synthetic` / `qa_seed` entram no pull. A classificação é feita pelo `FinanceHubEligibilityService` ao persistir (`payments`, `payment_webhook_logs`) — não confiar só em headers de webhooks de terceiros.
+
+Marcadores internos de exclusão: `external_id` com prefixo `synthetic_test_`, `gateway_id` de teste (`cs_test_*`, `pay_test_*`), `payload.synthetic`, `payload.finance_hub_eligible: false`, `live_mode: false` (sandbox) salvo `FINANCE_HUB_EXPORT_SANDBOX=true`.
+
 ## Escopo excluído
 
 Pedidos da **PublicShop** (`shop_orders`) não são expostos nesta API — GMV de terceiros, conforme política Hub §1.2.

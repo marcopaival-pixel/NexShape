@@ -102,7 +102,7 @@ bash docker/staging/staging-ops.sh validate
 
 **Reexecução segura:** segundo `init` reaplica migrations idempotentes e **pula** `db:seed` se já existirem usuários.
 
-**DatabaseSeeder:** apenas seeders sintéticos (`AcademyCompanySeeder`, `MasterUserSeeder`, factories); sem importação de dumps prod nem chamadas a APIs externas.
+**DatabaseSeeder:** encadeia `HomologCatalogSeeder` (RBAC, planos idempotentes, governança IA, master com `MASTER_USER_PASSWORD`, homolog **pendente**) + treinos demo; exige `MASTER_USER_PASSWORD` e `QA_SEED_USER_PASSWORD` no `docker/.env.staging`. Seeders de QA (`TenantSecurityTestSeeder`, `StudentProfileTestSeeder`, `TestEnvironmentSeeder`) são **opcionais** e bloqueados em produção.
 
 ---
 

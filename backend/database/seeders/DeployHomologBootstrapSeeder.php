@@ -7,7 +7,7 @@ use App\Support\AppVersion;
 use Illuminate\Database\Seeder;
 
 /**
- * Registra release inicial de homologação aprovada para a versão atual (bootstrap de deploy).
+ * Cria registro inicial de homologação pendente para a versão atual (não aprova deploy).
  */
 class DeployHomologBootstrapSeeder extends Seeder
 {
@@ -15,28 +15,27 @@ class DeployHomologBootstrapSeeder extends Seeder
     {
         $version = AppVersion::current();
 
-        $exists = DeployRelease::query()
+        $anyForVersion = DeployRelease::query()
             ->where('version', $version)
             ->where('environment', DeployRelease::ENV_HOMOLOG)
-            ->where('homolog_status', DeployRelease::HOMOLOG_APPROVED)
             ->exists();
 
-        if ($exists) {
+        if ($anyForVersion) {
             return;
         }
 
         DeployRelease::create([
             'version' => $version,
             'environment' => DeployRelease::ENV_HOMOLOG,
-            'status' => DeployRelease::STATUS_SUCCESS,
-            'homolog_status' => DeployRelease::HOMOLOG_APPROVED,
-            'impact_level' => 'low',
-            'risk_level' => 'low',
-            'git_branch' => 'homologacao',
-            'notes' => 'Bootstrap automático — homologação aprovada para checklist de produção.',
-            'deployed_at' => now(),
-            'finished_at' => now(),
-            'is_current' => true,
+            'status' => DeployRelease::STATUS_PENDING,
+            'homolog_status' => DeployRelease::HOMOLOG_PENDING,
+            'impact_level' => null,
+            'risk_level' => null,
+            'git_branch' => null,
+            'notes' => 'Registro inicial pendente — aprovar manualmente após evidências de teste (C1–C15).',
+            'deployed_at' => null,
+            'finished_at' => null,
+            'is_current' => false,
         ]);
     }
 }

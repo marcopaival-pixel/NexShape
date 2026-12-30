@@ -32,6 +32,8 @@ class CommissionReleaseTest extends TestCase
             $table->string('gateway_id')->unique();
             $table->decimal('amount', 12, 2)->default(0);
             $table->string('status')->default('paid');
+            $table->boolean('finance_hub_eligible')->default(true);
+            $table->string('data_origin', 32)->default('live');
             $table->timestamps();
             $table->softDeletes();
         });

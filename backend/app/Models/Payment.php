@@ -21,10 +21,13 @@ class Payment extends Model
         'net_amount',
         'currency',
         'status',
+        'finance_hub_eligible',
+        'data_origin',
         'payload',
     ];
 
     protected $casts = [
+        'finance_hub_eligible' => 'boolean',
         'payload' => 'array',
         'amount' => 'decimal:2',
         'fee_amount' => 'decimal:2',

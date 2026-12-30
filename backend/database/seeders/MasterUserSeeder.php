@@ -5,41 +5,46 @@ namespace Database\Seeders;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
+use App\Support\Seeding\SeederEnvironment;
 
 class MasterUserSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $email = 'master@academia.com';
-        $plainPassword = (string) env('MASTER_USER_PASSWORD', '');
-        $forcePasswordChange = $plainPassword === '';
+        $email = strtolower(trim((string) env('MASTER_USER_EMAIL', 'master@academia.com')));
+        $plainPassword = SeederEnvironment::requireBootstrapSecret('MASTER_USER_PASSWORD', 'usuário master');
+        $forcePasswordChange = SeederEnvironment::appEnv() === 'local';
 
-        if ($forcePasswordChange) {
-            $plainPassword = Str::password(16);
-        }
-
-        $user = User::where('email', $email)->first();
+        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
 
         if (! $user) {
             $user = User::create([
-                'name' => 'Master Academia',
+                'name' => (string) env('MASTER_USER_NAME', 'Master Academia'),
                 'email' => $email,
                 'is_admin' => true,
                 'is_premium' => true,
                 'premium_expires_at' => Carbon::now()->addYears(50),
+                'status' => 'active',
+                'email_verified_at' => now(),
+                'registration_approval_status' => 'approved',
                 'created_at' => Carbon::now(),
             ]);
 
             $user->setPlainPassword($plainPassword, $forcePasswordChange);
-        } else {
-            $user->update([
-                'is_admin' => true,
-                'is_premium' => true,
-            ]);
+
+            return;
         }
+
+        $user->fill([
+            'status' => $user->status ?: 'active',
+            'email_verified_at' => $user->email_verified_at ?? now(),
+            'registration_approval_status' => $user->registration_approval_status ?: 'approved',
+        ]);
+
+        if (! $user->is_admin) {
+            $user->is_admin = true;
+        }
+
+        $user->save();
     }
 }

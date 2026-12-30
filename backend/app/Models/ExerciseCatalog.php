@@ -11,6 +11,7 @@ class ExerciseCatalog extends Model
     protected $table = 'exercises_catalog';
 
     protected $fillable = [
+        'catalog_code',
         'name',
         'muscle_group',
         'equipment',
@@ -18,6 +19,7 @@ class ExerciseCatalog extends Model
         'instructions',
         'video_url',
         'is_active',
+        'is_system_catalog',
         'tips',
         'common_mistakes',
         'video_type',
@@ -25,6 +27,7 @@ class ExerciseCatalog extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'is_system_catalog' => 'boolean',
         'tips' => 'array',
         'common_mistakes' => 'array',
     ];
