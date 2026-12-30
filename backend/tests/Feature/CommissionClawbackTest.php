@@ -42,6 +42,8 @@ class CommissionClawbackTest extends TestCase
             $table->decimal('net_amount', 12, 2)->default(0);
             $table->string('currency', 3)->default('BRL');
             $table->string('status', 32)->default('paid');
+            $table->boolean('finance_hub_eligible')->default(true);
+            $table->string('data_origin', 32)->default('live');
             $table->json('payload')->nullable();
             $table->timestamps();
             $table->softDeletes();
