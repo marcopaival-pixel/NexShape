@@ -1,0 +1,6 @@
+{
+  "resources/js/echo.js": {
+    "src": "resources/js/echo.js",
+    "isDynamicEntry": true
+  }
+}

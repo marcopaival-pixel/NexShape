@@ -1,1 +1,12 @@
-{"resources/js/echo.js":{"file":"assets/echo-homolog-fixture.js","src":"resources/js/echo.js","isEntry":true}}
+{
+  "_deps": {
+    "file": "assets/app-no-loopback.js",
+    "src": "resources/js/deps.js"
+  },
+  "resources/js/echo.js": {
+    "file": "assets/echo-homolog-fixture.js",
+    "name": "echo",
+    "src": "resources/js/echo.js",
+    "isDynamicEntry": true
+  }
+}

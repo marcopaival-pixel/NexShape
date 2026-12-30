@@ -145,6 +145,9 @@ jobs:
       - name: Staging homolog image validate script (regression)
         run: bash docker/staging/test-staging-homolog-validate.sh
 
+      - name: Staging homolog validate (Docker fixture integration)
+        run: bash docker/staging/test-staging-homolog-validate-integration.sh
+
   staging-ingress:
     runs-on: ubuntu-latest
     defaults:
