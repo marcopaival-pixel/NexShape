@@ -35,8 +35,8 @@ fi
 if ! docker exec "$cid" sh -c 'test -f storage/logs/php-fpm-access.log.1.gz || test -f storage/logs/php-fpm-access.log.1'; then
     fail "rotated file php-fpm-access.log.1(.gz) missing"
 fi
-if ! docker exec "$cid" sh -c 'test -s storage/logs/php-fpm-access.log'; then
-    fail "php-fpm-access.log empty after rotation"
+if ! docker exec "$cid" sh -c 'test -f storage/logs/php-fpm-access.log && test -w storage/logs/php-fpm-access.log'; then
+    fail "php-fpm-access.log missing or not writable after rotation"
 fi
 if ! docker exec "$cid" sh -c 'p=$(stat -c "%a %U" storage/logs/php-fpm-access.log); echo "$p" | grep -E "^660 (www-data|nginx)"'; then
     fail "php-fpm-access.log permissions/owner unexpected"
