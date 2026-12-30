@@ -54,7 +54,7 @@ Workers **fora** do Schedule: `queue:work`, `schedule:work`, `reverb:start`, `pu
 3. Limites `deploy.resources` em overlays Compose (`docs/DOCKER_RESOURCE_LIMITS.md`).
 4. Entrypoint: SIGTERM encerra heartbeat auxiliar; suporte `pulse:work` como worker long-lived.
 5. Testes PHPUnit `ScheduleArchitectureTest`, `StagingSchedulerIsolationTest`.
-6. Script coleta 60 min: `docker/staging/test-scheduler-stability.sh`.
+6. Script coleta 60 min com critérios automáticos PASS/FAIL/INCONCLUSIVE/INTERRUPTED: `docker/staging/test-scheduler-stability.sh` (PR #27 — `scheduler-stability-lib.sh`).
 
 ## Procedimento VPS (actualização)
 
@@ -62,9 +62,11 @@ Ver `docs/VPS_SCHEDULER_ROLLOUT.md`. **Não** reactivar imagem com `pulse:work` 
 
 ## Rollback
 
-1. Reverter imagem PHP para tag anterior **apenas se** o schedule antigo for aceitável (não recomendado).
-2. Parar scheduler: `docker compose stop scheduler` para alívio imediato.
-3. Restaurar overlay Compose anterior; volumes **intocados**.
+**Não** reactivar imagem com `pulse:work` agendado. Se a nova versão falhar: **`docker compose stop scheduler`** e manter php/queue/mysql/redis/nginx.
+
+1. Restaurar `.env.staging` de backup; volumes e imagens antigas **preservados** (sem prune).
+2. Repor tags anteriores só se comprovado schedule seguro; caso contrário scheduler permanece parado.
+3. Ver `docs/VPS_SCHEDULER_ROLLOUT.md` e `docs/incidents/MYSQL_POST_OOM_RECOVERY.md`.
 
 ## Critérios de fecho na VPS
 

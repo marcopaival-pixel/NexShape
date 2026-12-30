@@ -88,12 +88,16 @@ x-nexshape-resources-mysql: &resources-mysql
 services:
   scheduler:
     <<: *resources-scheduler
+    init: true
   queue:
     <<: *resources-queue
+    init: true
   reverb:
     <<: *resources-reverb
+    init: true
   pulse:
     <<: *resources-pulse
+    init: true
   php:
     <<: *resources-php
   web:

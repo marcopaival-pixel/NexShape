@@ -148,6 +148,9 @@ jobs:
       - name: Staging ops guards and compose validator
         run: bash docker/staging/test-staging-ops.sh
 
+      - name: Staging compose merge (internal + resource-limits ± ingress)
+        run: bash docker/staging/test-staging-compose-merge.sh
+
       - name: Staging homolog image validate script (regression)
         run: bash docker/staging/test-staging-homolog-validate.sh
 

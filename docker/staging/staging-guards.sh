@@ -204,24 +204,11 @@ assert_compose_effective_config() {
 
         reject_compose_config_mock_bypass || exit 1
 
-        local network_iso="${COMPOSE_NETWORK_ISOLATION:-}"
-        if [ -z "$network_iso" ]; then
-            network_iso="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/docker/compose.staging.network-internal.yaml"
-        fi
-        local ingress_override="${COMPOSE_INGRESS_OVERRIDE:-}"
-        if [ -z "$ingress_override" ]; then
-            ingress_override="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/docker/compose.staging.ingress.yaml"
-        fi
-        compose_cmd=(
-            docker compose -p "$STAGING_PROJECT_NAME"
-            -f "$COMPOSE_FILE"
-            -f "$network_iso"
-            --env-file "$ENV_FILE"
-        )
-        if [ "${NEXSHAPE_STAGING_INGRESS:-}" = "1" ]; then
-            compose_cmd+=(-f "$ingress_override")
-        fi
-        compose_cmd+=(config --format json)
+        # shellcheck source=docker/staging/staging-compose-lib.sh
+        . "$(dirname "${BASH_SOURCE[0]}")/staging-compose-lib.sh"
+        export NEXSHAPE_STAGING_PROJECT="${STAGING_PROJECT_NAME}"
+        staging_compose_build_cmd || exit 1
+        compose_cmd=("${STAGING_COMPOSE_CMD[@]}" config --format json)
         if [ -n "${NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD:-}" ]; then
             compose_cmd=(bash -c "$NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD")
         fi
@@ -239,6 +226,10 @@ assert_compose_effective_config() {
         set +e
         python3 "${script_dir}/validate-compose-config.py" "$json_tmp"
         py_rc=$?
+        if [ "$py_rc" -eq 0 ]; then
+            python3 "${script_dir}/validate-compose-resource-limits.py" "$json_tmp"
+            py_rc=$?
+        fi
         set -e
         exit "$py_rc"
     ) || rc=$?

@@ -29,6 +29,15 @@ run_python3() {
 echo "==> bash -n"
 bash -n "$OPS"
 bash -n "$GUARDS"
+bash -n "${ROOT}/docker/staging/staging-compose-lib.sh"
+bash -n "${ROOT}/docker/staging/scheduler-stability-lib.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-failure-docker.sh"
+bash -n "${ROOT}/docker/staging/scan-staging-homolog-images.sh"
+bash -n "${ROOT}/docker/staging/staging-rollback-homolog-https.sh"
+bash -n "${ROOT}/docker/staging/test-staging-compose-merge.sh"
+bash -n "${ROOT}/docker/staging/validate-docker-hostconfig.sh"
 echo OK syntax
 
 write_valid_env() {
@@ -167,5 +176,11 @@ grep -q 'nexshape-production-mysql:c197221' "${ROOT}/docker/env.staging.example"
 grep -q 'nexshape-production-redis:c197221' "${ROOT}/docker/env.staging.example"
 grep -q 'NEXSHAPE_PULL_POLICY=never' "${ROOT}/docker/env.staging.example"
 echo OK tags
+
+echo "==> compose merge (docker, se disponível)"
+bash "${ROOT}/docker/staging/test-staging-compose-merge.sh"
+
+echo "==> scheduler stability selftest"
+bash "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 
 echo "OK: test-staging-ops.sh"

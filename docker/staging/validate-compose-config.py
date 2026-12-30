@@ -31,11 +31,13 @@ STAGING_VOLUMES = frozenset(
 # alpine-64390bf = correção inicial exit 78 (CI falhava — não usar em VPS sem 157c55d+).
 # alpine-d88f7bb = release anterior (reproduz exit 78 — rollback apenas emergência).
 # alpine-4b72297 = release seeders/catálogo/Finance Hub (commit de código 4b722974…).
+# alpine-0bfc4c0 = fix scheduler/pulse OOM (PR #26 — build imutável pós-merge).
 # alpine-90b43eb / alpine-e0cadb9 / alpine-poc = rollback staging (reverter NEXSHAPE_PHP_IMAGE no .env).
 # web:4b72297 = Nginx/assets alinhados ao mesmo CODE_SHA (VPS, homologação atual).
 # web:7218ea4 = rollback allowlist; imagem não disponível na VPS desde rebuild web 4b72297.
 ALLOWED_IMAGES = frozenset(
     {
+        "nexshape-production-php:alpine-0bfc4c0",
         "nexshape-production-php:alpine-79e1914",
         "nexshape-production-php:alpine-157c55d",
         "nexshape-production-php:alpine-64390bf",
@@ -48,6 +50,7 @@ ALLOWED_IMAGES = frozenset(
         "nexshape-production-web:4b72297",
         "nexshape-production-web:7218ea4",
         # Homolog HTTPS (build manual VPS — ver docker/staging/build-staging-homolog-images.sh)
+        "nexshape-production-web:0bfc4c0",
         "nexshape-production-web:staging-https-1",
         "nexshape-production-mysql:c197221",
         "nexshape-production-redis:c197221",

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rollback homolog HTTPS (VPS) — não apaga volumes, não restaura backup completo do proxy.
+# Rollback homolog HTTPS (VPS) — não apaga volumes, imagens nem backups.
+# Nunca reactivar scheduler com pulse:work agendado na imagem restaurada.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -11,32 +12,58 @@ if [ -z "$ENV_BACKUP" ] || [ ! -f "$ENV_BACKUP" ]; then
     exit 1
 fi
 
+# shellcheck source=docker/staging/staging-compose-lib.sh
+. "${REPO_ROOT}/docker/staging/staging-compose-lib.sh"
+export STAGING_REPO_ROOT="$REPO_ROOT"
+export NEXSHAPE_STAGING_PROJECT="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+export NEXSHAPE_STAGING_INGRESS=0
+
 echo "==> 1) Remover rota Traefik staging"
 bash "${REPO_ROOT}/docker/staging/staging-ingress.sh" rollback-traefik
 
 echo "==> 2) Desligar proxy da rede ingress (opcional)"
-bash "${REPO_ROOT}/docker/staging/staging-ingress.sh" disconnect-proxy || true
+set +e
+bash "${REPO_ROOT}/docker/staging/staging-ingress.sh" disconnect-proxy
+set -e
 
 echo "==> 3) Restaurar .env.staging"
 cp -a "$ENV_BACKUP" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
-echo "==> 4) Compose sem ingress + tags anteriores no .env"
-export NEXSHAPE_STAGING_INGRESS=0
+echo "==> 4) Parar scheduler corrigido (preservar demais serviços)"
+export ENV_FILE
+staging_compose_build_cmd
+COMPOSE=( "${STAGING_COMPOSE_CMD[@]}" )
+"${COMPOSE[@]}" stop scheduler
+
+PULSE_DRIVER="$(grep -E '^PULSE_INGEST_DRIVER=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\"' || true)"
+PULSE_DRIVER="${PULSE_DRIVER:-storage}"
+SCHEDULER_SAFE="${NEXSHAPE_STAGING_ROLLBACK_SCHEDULER_SAFE:-}"
+
+if [ "$SCHEDULER_SAFE" != "1" ]; then
+    echo "AVISO: scheduler permanece parado até NEXSHAPE_STAGING_ROLLBACK_SCHEDULER_SAFE=1 e schedule:list sem pulse:work."
+    echo "       Subir manualmente: docker/staging/staging-ops.sh status"
+fi
+
+echo "==> 5) Compose sem ingress + tags anteriores no .env"
 cd "$REPO_ROOT"
-docker compose -p nexshape-staging-1 \
-    -f docker/compose.staging.yaml \
-    -f docker/compose.staging.network-internal.yaml \
-    --env-file "$ENV_FILE" \
-    up -d --no-deps web reverb php queue scheduler
+SERVICES=(web reverb php queue)
+if [ "$SCHEDULER_SAFE" = "1" ] && [ "${PULSE_DRIVER,,}" != storage ]; then
+    SERVICES+=(scheduler)
+elif [ "$SCHEDULER_SAFE" = "1" ] && [ "${PULSE_DRIVER,,}" = storage ]; then
+    echo "==> Validar schedule antes de subir scheduler..."
+    if "${COMPOSE[@]}" run --rm --no-deps php php artisan schedule:list 2>/dev/null | grep -qi 'pulse:work'; then
+        echo "FATAL: imagem restaurada contém pulse:work agendado — manter scheduler parado" >&2
+        exit 1
+    fi
+    SERVICES+=(scheduler)
+fi
 
-echo "==> 5) config:cache"
-docker compose -p nexshape-staging-1 \
-    -f docker/compose.staging.yaml \
-    -f docker/compose.staging.network-internal.yaml \
-    --env-file "$ENV_FILE" \
-    exec -T php php artisan config:cache --no-interaction
+"${COMPOSE[@]}" up -d --no-deps "${SERVICES[@]}"
 
-echo "==> 6) Smoke"
+echo "==> 6) config:cache"
+"${COMPOSE[@]}" exec -T php php artisan config:cache --no-interaction
+
+echo "==> 7) Smoke"
 bash "${REPO_ROOT}/docker/staging/staging-ops.sh" status
-echo "OK: rollback — validar túnel SSH 127.0.0.1:18081"
+echo "OK: rollback — validar túnel SSH 127.0.0.1:18081; scheduler só se SCHEDULER_SAFE=1"
