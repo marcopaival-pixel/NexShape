@@ -49,7 +49,7 @@ Se assets PHP/backend mudaram rotas ou chaves Reverb compiladas, **rebuild web**
 bash docker/staging/staging-ops.sh  # usar procedimento backup documentado em C13
 ```
 
-## 5. Migrations (263) e catálogo
+## 5. Migrations (264) e catálogo
 
 ```bash
 docker compose -p nexshape-staging-1 -f docker/compose.staging.yaml --env-file docker/.env.staging \
@@ -57,7 +57,7 @@ docker compose -p nexshape-staging-1 -f docker/compose.staging.yaml --env-file d
 
 # Validar
 docker compose ... run --rm --no-deps php php artisan migrate:status
-# MySQL: COUNT migrations = 263; information_schema tables = 221
+# MySQL: COUNT migrations = 264; information_schema tables = 221
 
 docker compose ... run --rm --no-deps php php artisan app:catalog:seed --dry-run --force
 docker compose ... run --rm --no-deps php php artisan app:catalog:seed --force

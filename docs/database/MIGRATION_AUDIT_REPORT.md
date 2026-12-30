@@ -241,3 +241,18 @@ Nova tag de imagem após merge (fora do escopo imediato deste pacote — sem reb
 **Instalação nova em MySQL 8.4:** aprovada com base na reexecução local (261 migrations, 221 tabelas, testsuite `MySQL-Migrations` com simulação VPS e preservação de dados), sujeita à confirmação do job CI `mysql-migrations` no push.
 
 **Homologação VPS (`nexshape_staging`):** estrutura parcial documentada na §1; correção aplicada apenas após deploy e `migrate` — **não aprovada** por auditoria remota até essa etapa.
+
+---
+
+## 11. Complemento 2026-12-30 — `prompt_version` e catálogo IA
+
+**Causa raiz confirmada em `nexshape_staging`:** `ai_agent_registry.prompt_version` (`VARCHAR(30)`) rejeita `evolution-report-orchestrator:v2` (32 chars) sob MySQL 8.4 strict; `AiGovernanceSeeder` / `app:catalog:seed` para após ~23 agentes.
+
+| Ação | Artefato |
+|------|-----------|
+| Migration incremental | `2026_12_30_140000_expand_ai_prompt_and_schema_version_columns.php` |
+| Tabelas | `ai_agent_registry`, `ai_execution_logs`, `evolution_reports` → `prompt_version` / `schema_version` → `VARCHAR(128) NULL` |
+| Teste de recuperação | `tests/Feature/MysqlCatalogSeedRecoveryTest.php` (suite `MySQL-Migrations`) |
+| Evidência | `.pr-evidence/mysql-84-ai-prompt-version-recovery.md` |
+
+Inventário atualizado pós-deploy desta migration: **264** arquivos / registros em `migrations`, **221** tabelas. Migrations históricas e strict mode inalterados.

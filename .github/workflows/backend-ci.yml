@@ -72,12 +72,12 @@ jobs:
           php artisan migrate --force
           php artisan migrate:status
 
-      - name: Assert 263 migrations and 221 tables (MySQL 8.4)
+      - name: Assert 264 migrations and 221 tables (MySQL 8.4)
         run: |
           MIG_FILES=$(find database/migrations -name '*.php' | wc -l | tr -d ' ')
-          test "$MIG_FILES" = "263"
+          test "$MIG_FILES" = "264"
           MIG_ROWS=$(mysql -h 127.0.0.1 -uroot -proot -Nse "SELECT COUNT(*) FROM nexshape_ci.migrations")
-          test "$MIG_ROWS" = "263"
+          test "$MIG_ROWS" = "264"
           TABLES=$(mysql -h 127.0.0.1 -uroot -proot -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='nexshape_ci'")
           test "$TABLES" = "221"
 
