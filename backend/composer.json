@@ -64,7 +64,7 @@
             "@php artisan migrate --graceful --ansi"
         ],
         "test": [
-            "@php artisan test"
+            "@php artisan test --testsuite=Feature,Unit"
         ],
         "phpstan": [
             "@php vendor/bin/phpstan analyse --memory-limit=512M"

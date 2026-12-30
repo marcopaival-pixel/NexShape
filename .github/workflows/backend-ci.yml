@@ -69,7 +69,9 @@ jobs:
           php artisan migrate:status
 
       - name: MySQL migration regression tests
-        run: vendor/bin/phpunit --group=mysql
+        env:
+          NEXSHAPE_REQUIRE_MYSQL_TESTS: '1'
+        run: vendor/bin/phpunit --testsuite=MySQL-Migrations
 
   test:
     runs-on: ubuntu-latest

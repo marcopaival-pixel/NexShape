@@ -1,6 +1,6 @@
 # NexShape — Relatório de auditoria de migrations (MySQL 8.4)
 
-**Data:** 2025-12-29  
+**Data:** 2026-12-29  
 **Contexto:** Falha em homologação (`nexshape_staging`, MySQL 8.4.13, PHP 8.3 Alpine, Laravel 12.78.0) na migration `2026_07_28_175902_create_drafts_table.php`.  
 **Infra de referência:** commit `8394f71`, imagem `nexshape-production-php:alpine-e0cadb9`.
 
@@ -14,6 +14,23 @@
 | Migrations aplicadas (banco vazio, MySQL 8.4 local) | **261** |
 | Tabelas no schema final (`information_schema`) | **221** |
 | Ordem cronológica | Nomes `YYYY_MM_DD_*`; dependências respeitadas na cadeia completa testada |
+
+### Evidência VPS (`nexshape_staging`) — 2026-12-29
+
+Inspeção direta do banco (sem alterações na VPS):
+
+| Métrica | Homologação VPS | Instalação nova local (audit) |
+|--------|------------------|-------------------------------|
+| Tabelas | **213** | **221** |
+| Registros em `migrations` | **249** | **261** |
+| `users.id` | INT UNSIGNED | INT UNSIGNED |
+| `drafts.user_id` | BIGINT UNSIGNED (incompatível) | INT UNSIGNED (após correção) |
+| `drafts` — colunas | Presentes (schema esperado) | Completo |
+| `drafts` — índices | **Somente PRIMARY (`id`)** | PK + `drafts_identifier_index` + `drafts_expires_at_index` + UNIQUE `(user_id, identifier)` |
+| FK `drafts_user_id_foreign` | **Ausente** (falha na criação da FK) | Presente, `ON DELETE CASCADE` |
+| Dados em `drafts` / `users` | 0 registros | N/A |
+
+Conclusão: a homologação manteve a tabela `drafts` **parcialmente criada** (cenário que a auditoria local inicial assumia improvável). A migration de reparo `2026_12_29_120000_repair_drafts_table_if_partial.php` foi ampliada para restaurar tipo, FK, índices e UNIQUE de forma idempotente, com validação de dados antes de alterações estruturais.
 
 ---
 
@@ -45,7 +62,9 @@ No **SQLite** (testes PHPUnit padrão), a checagem de tipos em FK é permissiva 
 | Migration | Problema | Severidade | Ação |
 |-----------|----------|------------|------|
 | `2026_07_28_175902_create_drafts_table.php` | `foreignId(user_id)` vs `users.id` INT | **Bloqueante MySQL** | Corrigido |
-| `2026_12_29_120000_repair_drafts_table_if_partial.php` | Recuperação staging com `user_id` BIGINT ou FK ausente | **Operacional** | Nova migration (no-op se schema já OK) |
+| `2026_12_29_120000_repair_drafts_table_if_partial.php` | Recuperação staging: `user_id` BIGINT, FK/índices/UNIQUE ausentes | **Operacional** | Reparo completo (estrutura efetiva + idempotência + guards de dados) |
+
+Nenhuma migration posterior depende de `drafts` antes do reparo; apenas `create_drafts` e `repair_drafts` referenciam a tabela.
 
 ### 3.2 Dívida técnica (sem FK hoje — não bloqueia migrate)
 
@@ -83,6 +102,7 @@ Migrations com `DB::statement` / `ALTER TABLE ... MODIFY` (falham ou são ignora
 - `2026_07_17_000005_allow_guest_community_reactions.php`
 - `2026_07_17_000006_allow_guest_community_comments.php`
 - `2026_05_27_120000_add_tenant_columns_to_tracking_entries.php` (trecho condicional MySQL)
+- `2026_12_29_120000_repair_drafts_table_if_partial.php` (no-op em SQLite)
 
 `2026_04_26_232139_create_pulse_tables.php` usa colunas **generated** com ramo explícito `mysql`/`mariadb`.
 
@@ -110,9 +130,17 @@ Charset/collation: container de teste com `utf8mb4` / `utf8mb4_unicode_ci` (padr
 
 ---
 
-## 5. Validação MySQL 8.4 (evidência local)
+## 5. Validação MySQL 8.4 (evidência)
 
-Ambiente descartável:
+| Ambiente | O que foi validado | Estado |
+|----------|-------------------|--------|
+| **Implementação** | Correção `create_drafts`, reparo ampliado, testes `MysqlMigrationChainTest`, CI `mysql-migrations` | No repositório (commit em revisão) |
+| **Teste local descartável** | `migrate:fresh` + cenário VPS simulado (BIGINT, só PK, migrations drafts/repair desregistradas) | **OK** — MySQL 8.4 (`nexshape_audit`, container `nexshape-mysql-migrate-audit`, porta 3308); `phpunit --testsuite=MySQL-Migrations` → **8 tests, 37 assertions, 0 failures** (2026-12-29) |
+| **CI GitHub** | Job `mysql-migrations`: auditoria estática, `migrate:fresh`, `phpunit --testsuite=MySQL-Migrations` com `NEXSHAPE_REQUIRE_MYSQL_TESTS=1` | Aguarda push |
+| **Homologação VPS** | Estado real documentado na §1; **não** foi executado `migrate` incremental neste banco (restrição operacional) | Pendente deploy + `php artisan migrate --force` após merge |
+| **Produção** | Fora do escopo desta entrega | Sem alterações |
+
+Ambiente descartável de referência:
 
 ```text
 Container: nexshape-mysql-migrate-audit
@@ -127,6 +155,7 @@ Comandos:
 php scripts/audit_migration_foreign_keys.php   # exit 0, 0 incompatibilidades
 php artisan migrate:fresh --force              # exit 0, 261 migrations DONE
 php artisan migrate --force                      # Nothing to migrate
+vendor/bin/phpunit --testsuite=MySQL-Migrations  # com DB mysql + NEXSHAPE_REQUIRE_MYSQL_TESTS=1
 ```
 
 Trecho confirmando `drafts`:
@@ -136,37 +165,41 @@ Trecho confirmando `drafts`:
 2026_12_29_120000_repair_drafts_table_if_partial ..... DONE
 ```
 
-Contagens SQL:
+Contagens SQL (instalação nova):
 
 - `SELECT COUNT(*) FROM migrations` → **261**
 - Tabelas em `information_schema` → **221**
 
-PHPUnit grupo `mysql` (`MysqlMigrationChainTest`) adicionado; execução local requer `composer install` (dev) com `vendor/bin/phpunit`. Job **mysql-migrations** em `.github/workflows/backend-ci.yml` roda a cadeia + auditoria + testes no GitHub.
+PHPUnit: suite padrão (`composer test`) usa SQLite e **exclui** `MysqlMigrationChainTest`; testes MySQL obrigatórios rodam apenas via testsuite `MySQL-Migrations` (CI ou ambiente local com `DB_CONNECTION=mysql` e banco na allowlist `*ci*`, `*audit*`, `*test*`).
 
 ---
 
 ## 6. Recuperação do staging parcialmente migrado
 
-Cenário reportado: migration `drafts` **falhou** → em MySQL o `CREATE TABLE` inteiro é revertido; **não** deve constar em `migrations` nem existir tabela `drafts`.
+Cenário **comprovado** na VPS: migration `drafts` falhou na FK, mas a tabela permanece com colunas e **somente** PRIMARY KEY; `users.id` INT UNSIGNED; `drafts.user_id` BIGINT UNSIGNED; FK e índices secundários ausentes; migrations subsequentes continuaram (249 registros vs 261 esperados no schema completo).
 
-Se houver estado anômalo (tabela manual, coluna BIGINT):
+Procedimento recomendado (após backup — **sem** `migrate:fresh` global):
 
-1. Backup do banco `nexshape_staging` (snapshot Coolify/volume — **sem** `migrate:fresh` global).
-2. Verificar: `SELECT * FROM migrations WHERE migration LIKE '%drafts%';`
-3. Verificar: `SHOW CREATE TABLE drafts\G` (se existir).
-4. Deploy da imagem/commit com as correções.
-5. `php artisan migrate --force` (aplica correção + `repair_drafts` se necessário).
-6. Se `drafts` existir só com schema errado e migration não registrada: após backup, `DROP TABLE drafts;` e novo `migrate` — ou confiar em `2026_12_29_120000_repair_drafts_table_if_partial.php`.
+1. Backup do banco `nexshape_staging` (snapshot Coolify/volume).
+2. `SELECT * FROM migrations WHERE migration LIKE '%drafts%';`
+3. `SHOW CREATE TABLE drafts\G`, `SHOW INDEX FROM drafts;`
+4. Deploy de imagem/commit com correções (código dentro da imagem de produção — ver §7).
+5. `php artisan migrate --force` → aplica migrations pendentes; `repair_drafts` ajusta tipo, FK CASCADE, índices e UNIQUE se necessário.
+6. Se houver `user_id` órfão ou pares `(user_id, identifier)` duplicados, a migration **falha com mensagem explícita** (dados não são apagados automaticamente).
 
-**Não usar:** `SET FOREIGN_KEY_CHECKS=0` para mascarar incompatibilidade.
+**Não usar:** `SET FOREIGN_KEY_CHECKS=0` para mascarar incompatibilidade. **Não** `DROP TABLE drafts` na VPS sem decisão operacional explícita.
 
 ---
 
-## 7. Atualização de imagem PHP e guards
+## 7. Imagem PHP, código Laravel e guards
 
-Esta entrega é **só código de migrations/CI/docs**. A imagem `alpine-e0cadb9` permanece válida; o backend monta código do repositório no container.
+| Camada | Como o código chega ao runtime |
+|--------|--------------------------------|
+| **Produção / imagem `docker/production/Dockerfile`** | `COPY --from=vendor /app` para `/var/www/html` — artefato **empacotado na imagem**, sem bind mount do repositório |
+| **Staging (compose validado)** | Volumes nomeados Coolify/staging; **sem** bind mount de `backend/` no host (ver `docker/staging/validate-compose-config.py`) |
+| **CI / testes locais** | Checkout do repositório + `composer install` |
 
-Para nova tag após merge:
+Nova tag de imagem após merge (fora do escopo imediato deste pacote — sem rebuild nesta tarefa):
 
 1. Build/push `nexshape-production-php:alpine-<SHA_CURTO>`.
 2. Incluir tag em `docker/staging/validate-compose-config.py` → `ALLOWED_IMAGES`.
@@ -186,6 +219,7 @@ Para nova tag após merge:
 | Testes regressão MySQL | `backend/tests/Feature/MysqlMigrationChainTest.php` |
 | Seed CI mínimo | `backend/database/seeders/SyntheticSmokeSeeder.php` |
 | CI MySQL 8.4 | `.github/workflows/backend-ci.yml` → job `mysql-migrations` |
+| PHPUnit | `backend/phpunit.xml` — suite `MySQL-Migrations` separada do `composer test` |
 
 ---
 
@@ -193,14 +227,17 @@ Para nova tag após merge:
 
 | Item | Risco |
 |------|--------|
+| `migrate` incremental em `nexshape_staging` real | **Pendente** até deploy autorizado; reparo cobre estrutura, mas dados anômalos exigem correção manual |
 | Colunas BIGINT “de usuário” sem FK | Baixo hoje; médio se alguém adicionar FK sem `unsignedInteger` |
-| Testes Feature ainda em SQLite `:memory:` | Não provam DDL MySQL — mitigado pelo job `mysql-migrations` |
+| Testes Feature em SQLite `:memory:` | Não provam DDL MySQL — mitigado pelo job `mysql-migrations` |
 | Migrations `DB::statement` only-MySQL | Baixo em dev SQLite; documentado |
-| Upgrade futuro `users.id` → BIGINT | Alto impacto; fora do escopo (explicitamente evitado) |
+| Upgrade futuro `users.id` → BIGINT | Alto impacto; fora do escopo |
 | Bancos legados em produção | Validar em cópia sanitizada com `migrate` incremental antes de homologação VPS |
 
 ---
 
 ## 10. Aprovação
 
-**Homologação de migrations em MySQL 8.4 (instalação nova):** aprovada com base na execução local descrita na §5, sujeita à confirmação do job CI `mysql-migrations` no push deste commit.
+**Instalação nova em MySQL 8.4:** aprovada com base na reexecução local (261 migrations, 221 tabelas, testsuite `MySQL-Migrations` com simulação VPS e preservação de dados), sujeita à confirmação do job CI `mysql-migrations` no push.
+
+**Homologação VPS (`nexshape_staging`):** estrutura parcial documentada na §1; correção aplicada apenas após deploy e `migrate` — **não aprovada** por auditoria remota até essa etapa.
