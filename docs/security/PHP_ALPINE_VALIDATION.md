@@ -19,6 +19,7 @@ Legenda: ✅ executado · ⏳ pendente · 🚫 fora do escopo desta POC
 | A2 | Digests CLI ≠ FPM | Args no Dockerfile; `resolve-php-alpine-digests.sh` | ✅ |
 | A3 | `validate-build-arch-alpine.sh` | Automático no build + `docker run … nexshape-validate-build-arch.sh` | ✅ build-time + `docker run` |
 | A4 | `php-fpm -t` | Incluído em A3 | ✅ |
+| A4b | `nexshape-validate-php-fpm-runtime.sh` | Arranque real FPM (root→gosu, `:9000`, FastCGI) — ver [PHP_FPM_EXIT_78.md](./PHP_FPM_EXIT_78.md) | ✅ build + CI |
 | A5 | Laravel 12.78.0 no vendor | A3 (`InstalledVersions`) | ✅ |
 | A6 | Sem `/usr/bin/curl`; **ext-curl** + libcurl | A3 + purge condicional `apk info -e curl` | ✅ (`curl` APK removido no build log; módulos `curl` presentes) |
 | A7 | `gosu` amd64 | A3 (`file` só no build; **ELF magic** em runtime sem `file`) | ✅ |
