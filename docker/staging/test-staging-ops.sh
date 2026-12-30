@@ -78,7 +78,11 @@ write_valid_env "$ENV_OK"
 echo "==> validate-compose-config.py (fixture VPS)"
 run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_JSON"
 run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_ROLLBACK"
-echo OK fixture VPS + rollback alpine-poc
+FIXTURE_INGRESS="${ROOT}/docker/staging/fixtures/compose-effective-ingress.json"
+if [ -f "$FIXTURE_INGRESS" ]; then
+    run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_INGRESS"
+fi
+echo OK fixture VPS + rollback alpine-poc + ingress
 
 expect_fail "imagem :latest não autorizada" \
     run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_BAD_IMAGE"

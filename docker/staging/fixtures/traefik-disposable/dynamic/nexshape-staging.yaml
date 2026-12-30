@@ -1,0 +1,55 @@
+# Derivado do template produção — TLS default Traefik (teste local), Host de teste.
+http:
+  middlewares:
+    nexshape-staging-basicauth:
+      basicAuth:
+        usersFile: /auth/htpasswd
+        removeHeader: true
+    nexshape-staging-http-to-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+    nexshape-staging-https-chain:
+      chain:
+        middlewares:
+          - nexshape-staging-basicauth
+    nexshape-staging-reverb-chain:
+      chain:
+        middlewares:
+          - nexshape-staging-basicauth
+
+  routers:
+    nexshape-staging-http:
+      entryPoints: [web]
+      rule: Host(`homolog-nexshape.paivatech.com.br`)
+      middlewares: [nexshape-staging-http-to-https]
+      priority: 50
+      service: noop@internal
+
+    nexshape-staging-reverb-wss:
+      entryPoints: [websecure]
+      rule: Host(`homolog-nexshape.paivatech.com.br`) && (PathPrefix(`/app/`) || Path(`/app`))
+      middlewares: [nexshape-staging-reverb-chain]
+      priority: 200
+      tls: {}
+      service: nexshape-staging-reverb
+
+    nexshape-staging-https:
+      entryPoints: [websecure]
+      rule: Host(`homolog-nexshape.paivatech.com.br`)
+      middlewares: [nexshape-staging-https-chain]
+      priority: 100
+      tls: {}
+      service: nexshape-staging-web
+
+  services:
+    nexshape-staging-web:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://nexshape-staging-web:80
+    nexshape-staging-reverb:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://nexshape-staging-reverb:8080

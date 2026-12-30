@@ -1,0 +1,41 @@
+# Traefik descartável — testes HTTP BasicAuth/redirect (CI e laptop). Não usa ACME.
+name: nexshape-traefik-disposable
+
+networks:
+  nexshape-staging-1-ingress:
+    driver: bridge
+    internal: true
+
+services:
+  traefik:
+    image: traefik:v3.8
+    restart: "no"
+    command:
+      - --log.level=WARN
+      - --providers.file.directory=/dynamic
+      - --providers.file.watch=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+    ports:
+      - "127.0.0.1:18080:80"
+      - "127.0.0.1:18443:443"
+    volumes:
+      - ./dynamic:/dynamic:ro
+      - ./auth:/auth:ro
+    networks:
+      - nexshape-staging-1-ingress
+
+  mock-web:
+    image: traefik/whoami:v1.10.3
+    networks:
+      nexshape-staging-1-ingress:
+        aliases:
+          - nexshape-staging-web
+
+  mock-reverb:
+    image: python:3.12-alpine
+    command: ["python", "-m", "http.server", "8080", "--bind", "0.0.0.0"]
+    networks:
+      nexshape-staging-1-ingress:
+        aliases:
+          - nexshape-staging-reverb
