@@ -18,7 +18,8 @@ class MasterUserSeeder extends Seeder
         $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
 
         if (! $user) {
-            $user = User::create([
+            $user = new User;
+            $user->fill([
                 'name' => (string) env('MASTER_USER_NAME', 'Master Academia'),
                 'email' => $email,
                 'is_admin' => true,
@@ -29,7 +30,6 @@ class MasterUserSeeder extends Seeder
                 'registration_approval_status' => 'approved',
                 'created_at' => Carbon::now(),
             ]);
-
             $user->setPlainPassword($plainPassword, $forcePasswordChange);
 
             return;

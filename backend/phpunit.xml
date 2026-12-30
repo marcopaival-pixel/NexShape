@@ -8,11 +8,15 @@
             <directory>tests/Unit</directory>
             <directory>tests/Feature</directory>
             <exclude>tests/Feature/MysqlMigrationChainTest.php</exclude>
+            <exclude>tests/Feature/MysqlCatalogSeedRecoveryTest.php</exclude>
+            <exclude>tests/Feature/MysqlHomologDatabaseSeederTest.php</exclude>
             <exclude>tests/Unit/Seeding/PlanSeederIdempotencyTest.php</exclude>
         </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
             <exclude>tests/Feature/MysqlMigrationChainTest.php</exclude>
+            <exclude>tests/Feature/MysqlCatalogSeedRecoveryTest.php</exclude>
+            <exclude>tests/Feature/MysqlHomologDatabaseSeederTest.php</exclude>
         </testsuite>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
@@ -20,6 +24,8 @@
         </testsuite>
         <testsuite name="MySQL-Migrations">
             <file>tests/Feature/MysqlMigrationChainTest.php</file>
+            <file>tests/Feature/MysqlCatalogSeedRecoveryTest.php</file>
+            <file>tests/Feature/MysqlHomologDatabaseSeederTest.php</file>
             <file>tests/Unit/Seeding/PlanSeederIdempotencyTest.php</file>
             <file>tests/Unit/Seeding/ConfigurationCenterSeederTest.php</file>
         </testsuite>

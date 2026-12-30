@@ -116,8 +116,8 @@ class EvolutionSessionAnalysisTest extends TestCase
             $table->decimal('confidence', 5, 4)->nullable();
             $table->text('failure_reason')->nullable();
             $table->text('limited_reason')->nullable();
-            $table->string('prompt_version', 30)->nullable();
-            $table->string('schema_version', 30)->nullable();
+            $table->string('prompt_version', 128)->nullable();
+            $table->string('schema_version', 128)->nullable();
             $table->timestamp('started_at')->nullable();
             $table->timestamp('completed_at')->nullable();
             $table->timestamp('published_at')->nullable();
@@ -131,8 +131,8 @@ class EvolutionSessionAnalysisTest extends TestCase
             $table->string('provider', 40)->nullable();
             $table->string('model', 80)->nullable();
             $table->string('reasoning_effort', 20)->nullable();
-            $table->string('prompt_version', 30)->nullable();
-            $table->string('schema_version', 30)->nullable();
+            $table->string('prompt_version', 128)->nullable();
+            $table->string('schema_version', 128)->nullable();
             $table->string('request_hash', 128)->nullable();
             $table->string('response_id', 128)->nullable();
             $table->unsignedInteger('input_tokens')->nullable();
