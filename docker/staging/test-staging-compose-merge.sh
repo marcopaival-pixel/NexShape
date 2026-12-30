@@ -28,7 +28,7 @@ fi
 export STAGING_REPO_ROOT="$ROOT"
 staging_ci_provision_canonical_env_if_missing
 export ENV_FILE="$(staging_ci_canonical_env_path)"
-export NEXSHAPE_STAGING_PROJECT=nexshape-staging-1
+export STAGING_COMPOSE_PROJECT_NAME=nexshape-staging-1
 export NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS=1
 
 merge_and_validate() {

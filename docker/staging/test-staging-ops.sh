@@ -150,6 +150,41 @@ expect_fail "mock compose sem ALLOW" \
         NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
         bash -c "source '$GUARDS'; require_staging_guards"
 
+echo "==> snapshot externo vs export interno (regressão PR #31)"
+expect_fail "NEXSHAPE_STAGING_PROJECT exportado no shell" \
+    env NEXSHAPE_STAGING_PROJECT=nexshape-staging-1 ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" \
+        COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" \
+        PROJECT_NAME=nexshape-staging-1 \
+        NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 \
+        NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
+        bash -c "source '$GUARDS'; staging_admin_entry_init; require_staging_guards"
+expect_fail "NEXSHAPE_STAGING_PROJECT projeto não autorizado" \
+    env NEXSHAPE_STAGING_PROJECT=nexshape-production COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" \
+        ENV_FILE="$ENV_OK" CANONICAL_ENV="$ENV_OK" PROJECT_NAME=nexshape-production \
+        NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK_COMPOSE_CONFIG_CMD" \
+        bash -c "source '$GUARDS'; STAGING_COMPOSE_PROJECT_NAME=nexshape-production; PROJECT_NAME=nexshape-production; staging_admin_entry_init; require_staging_guards"
+echo "OK snapshot/regressão interna"
+
+echo "==> staging-ops validate-config (entrypoint real, shell limpo)"
+staging_ci_provision_canonical_env_if_missing
+if command -v docker >/dev/null 2>&1; then
+    canonical="$(staging_ci_canonical_env_path)"
+    chmod 600 "$canonical" 2>/dev/null || true
+    env_mode="$(stat -c '%a' "$canonical" 2>/dev/null || stat -f '%OLp' "$canonical" 2>/dev/null || echo "")"
+    if [ -n "$env_mode" ] && [ "$env_mode" != "600" ]; then
+        echo "SKIP: validate-config entrypoint (permissões ${env_mode} em ${canonical} — CI Linux executa completo)"
+    else
+        unset NEXSHAPE_STAGING_PROJECT
+        unset COMPOSE_PROFILES
+        bash "$OPS" validate-config
+        expect_fail "validate-config com NEXSHAPE_STAGING_PROJECT no shell" \
+            env NEXSHAPE_STAGING_PROJECT=nexshape-staging-1 bash "$OPS" validate-config
+        echo OK validate-config entrypoint
+    fi
+else
+    echo "SKIP: docker ausente — validate-config entrypoint"
+fi
+
 echo "==> generate-env (stdout)"
 out="$(bash "$OPS" generate-env)"
 echo "$out" | grep -q '^APP_KEY=base64:' || { echo "FATAL: sem APP_KEY" >&2; exit 1; }
