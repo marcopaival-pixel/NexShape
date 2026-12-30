@@ -156,6 +156,46 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  pulse:
+    platform: linux/amd64
+    profiles:
+      - pulse
+    image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-never}
+    restart: unless-stopped
+    <<: *staging-php-env
+    environment:
+      <<: *staging-reverb-backend
+      RUN_MIGRATIONS: "false"
+      OPTIMIZE_ON_START: "false"
+      NEXSHAPE_PULSE_WORKER_ENABLED: "true"
+      PULSE_INGEST_DRIVER: ${PULSE_INGEST_DRIVER:-storage}
+    command:
+      - php
+      - artisan
+      - pulse:work
+    volumes:
+      - nexshape-staging-storage:/var/www/html/storage
+      - nexshape-staging-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - nexshape-staging
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck pulse --no-interaction"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   reverb:
     platform: linux/amd64
     image: ${NEXSHAPE_PHP_IMAGE:?Defina NEXSHAPE_PHP_IMAGE}

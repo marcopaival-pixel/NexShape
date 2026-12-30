@@ -170,6 +170,11 @@ x-laravel-environment: &laravel-environment
   ADMIN_EMAIL: ${ADMIN_EMAIL:-}
   OPERATIONAL_ALERT_EMAIL: ${OPERATIONAL_ALERT_EMAIL:-}
 
+  PULSE_ENABLED: ${PULSE_ENABLED:-true}
+  PULSE_INGEST_DRIVER: ${PULSE_INGEST_DRIVER:-storage}
+  PULSE_STORAGE_DRIVER: ${PULSE_STORAGE_DRIVER:-database}
+  NEXSHAPE_PULSE_WORKER_ENABLED: ${NEXSHAPE_PULSE_WORKER_ENABLED:-false}
+
   EMAIL_VERIFICATION_TOKEN_TTL_HOURS: ${EMAIL_VERIFICATION_TOKEN_TTL_HOURS:-24}
   EMAIL_VERIFICATION_MAX_SENDS_PER_HOUR: ${EMAIL_VERIFICATION_MAX_SENDS_PER_HOUR:-3}
 
@@ -305,6 +310,46 @@ services:
       - nexshape
     healthcheck:
       test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck scheduler --no-interaction"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Laravel Pulse ingest worker — SOMENTE quando PULSE_INGEST_DRIVER=redis.
+  # Ativar: COMPOSE_PROFILES=pulse e NEXSHAPE_PULSE_WORKER_ENABLED=true no Coolify.
+  pulse:
+    platform: linux/amd64
+    profiles:
+      - pulse
+    image: ${NEXSHAPE_PHP_IMAGE:-nexshape-production-php:${NEXSHAPE_IMAGE_TAG:-local}}
+    pull_policy: ${NEXSHAPE_PULL_POLICY:-build}
+    restart: unless-stopped
+    environment:
+      <<: *laravel-environment
+      RUN_MIGRATIONS: "false"
+      OPTIMIZE_ON_START: "false"
+      NEXSHAPE_PULSE_WORKER_ENABLED: "true"
+    command:
+      - php
+      - artisan
+      - pulse:work
+    volumes:
+      - nexshape-storage:/var/www/html/storage
+      - nexshape-bootstrap-cache:/var/www/html/bootstrap/cache
+    depends_on:
+      php:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - nexshape
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan nexshape:worker-healthcheck pulse --no-interaction"]
       interval: 60s
       timeout: 20s
       retries: 3

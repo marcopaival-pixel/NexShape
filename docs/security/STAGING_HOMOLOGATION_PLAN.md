@@ -139,7 +139,7 @@ Registrar cada teste em `NEXSHAPE_STAGING_EVIDENCE` (screenshot, log, comando + 
 | C6 | IA | Chamada com crédito teste ou mock | Log audit |
 | C7 | Upload GD/EXIF | JPEG/PNG + thumb | Path `storage/app` |
 | C8 | PDF | Documento com fontes | PDF válido |
-| C9 | Filas / schedule | Job + `schedule:run` | Log worker |
+| C9 | Filas / schedule | `queue:work` processa job; `schedule:work` único; `schedule:list` **sem** `pulse:work`; overlay `compose.staging.resource-limits.yaml`; coleta `test-scheduler-stability.sh` ≥60 min | TSV estabilidade + `docker stats` scheduler |
 | C10 | Reverb | WS `127.0.0.1:18082` | Cliente conecta |
 | C11 | HTTPS / cURL | TLS para API externa | Sem erro SSL |
 | C12 | Redis | cache/fila/sessão | `redis-cli` keys |

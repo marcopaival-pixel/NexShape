@@ -7,14 +7,14 @@ use Illuminate\Support\Facades\Redis;
 
 class WorkerHeartbeatCommand extends Command
 {
-    protected $signature = 'nexshape:worker-heartbeat {role : queue|scheduler|reverb}';
+    protected $signature = 'nexshape:worker-heartbeat {role : queue|scheduler|reverb|pulse}';
 
     protected $description = 'Atualiza heartbeat Redis do worker (monitoração Docker/Coolify)';
 
     public function handle(): int
     {
         $role = (string) $this->argument('role');
-        if (! in_array($role, ['queue', 'scheduler', 'reverb'], true)) {
+        if (! in_array($role, ['queue', 'scheduler', 'reverb', 'pulse'], true)) {
             $this->error('Role inválida.');
 
             return self::FAILURE;

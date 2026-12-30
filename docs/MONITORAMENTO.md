@@ -32,7 +32,8 @@ Runbook complementar a `docs/DEPLOY_NEXSHAPE.md` (secção 9). Alinhado à audit
 
 - Rota Pulse (pacote Laravel) — restringir por IP ou auth admin.
 - Gate `viewPulse` → só administradores (`AppServiceProvider`).
-- Scheduler: `pulse:check` e `pulse:work` a cada minuto.
+- **Ingest `storage` (default):** recorders gravam direto na BD; scheduler executa `pulse:check --once` a cada 5 min (mutex `onOneServer`). **Não** agendar `pulse:work`.
+- **Ingest `redis`:** um único `pulse:work` no serviço Docker `pulse` (`COMPOSE_PROFILES=pulse`). Ver `docs/incidents/SCHEDULER_OOM_2026-12-30.md`.
 - **Retenção:** `app:purge-pulse` diário às 03:15 (default 7 dias — `LOG_RETENTION_PULSE_DAYS` / `PULSE_STORAGE_KEEP`).
 - Diagnóstico: `php artisan app:db:mysql-health` (buffer pool, slow log, contagem `pulse_entries`).
 
