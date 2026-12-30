@@ -39,6 +39,7 @@ bash -n "${ROOT}/docker/staging/staging-rollback-homolog-https.sh"
 bash -n "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-compose-merge.sh"
+bash -n "${ROOT}/docker/staging/test-staging-allowlist-fc9d812.sh"
 bash -n "${ROOT}/docker/staging/validate-docker-hostconfig.sh"
 echo OK syntax
 
@@ -86,6 +87,9 @@ if [ -f "$FIXTURE_INGRESS" ]; then
     run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_INGRESS"
 fi
 echo OK fixture VPS + rollback alpine-poc + ingress
+
+echo "==> allowlist imagens fc9d812 (commit fc9d8122…)"
+bash "${ROOT}/docker/staging/test-staging-allowlist-fc9d812.sh"
 
 expect_fail "imagem :latest não autorizada" \
     run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_BAD_IMAGE"

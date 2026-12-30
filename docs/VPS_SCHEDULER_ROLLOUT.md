@@ -50,7 +50,7 @@ bash docker/staging/validate-staging-homolog-build.sh \
   "nexshape-production-web:${CODE_SHA}"
 ```
 
-Allowlist guards: `nexshape-production-php:alpine-0bfc4c0` (+ histórico) em `validate-compose-config.py`.
+Allowlist guards: `nexshape-production-php:alpine-fc9d812`, `nexshape-production-web:fc9d812` (commit `fc9d8122c164809c917643e04b6d0360e6171427`, build imutável pós-#28) e tags históricas (`alpine-0bfc4c0`, …) em `validate-compose-config.py`.
 
 ## 2. Actualizar `.env.staging`
 
