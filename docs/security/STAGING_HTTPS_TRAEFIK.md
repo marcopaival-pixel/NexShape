@@ -244,7 +244,7 @@ bash docker/staging/staging-ingress.sh validate-network-members
 
 ## 9. Build imagens (PHP + Nginx)
 
-Tags allowlist: `nexshape-production-php:alpine-staging-https-1`, `nexshape-production-web:staging-https-1`. Rollback: `alpine-4b72297` / `web:4b72297`.
+Tags allowlist (túnel SSH): `nexshape-production-php:alpine-fc9d812`, `nexshape-production-web:fc9d812` (commit `fc9d8122…`, pós-#28). HTTPS manual: `alpine-staging-https-1`, `staging-https-1`. Rollback: `alpine-4b72297` / `web:4b72297`.
 
 ```bash
 export VITE_REVERB_APP_KEY="<igual REVERB_APP_KEY .env.staging>"

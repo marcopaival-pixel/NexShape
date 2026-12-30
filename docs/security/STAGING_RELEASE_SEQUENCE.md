@@ -1,5 +1,7 @@
 # Sequência de homologação — pós-release seeders/catálogo (VPS)
 
+**Build imutável atual (main pós-#28):** `fc9d8122c164809c917643e04b6d0360e6171427` → `nexshape-production-php:alpine-fc9d812`, `nexshape-production-web:fc9d812` (allowlist `validate-compose-config.py`; regressão `docker/staging/test-staging-allowlist-fc9d812.sh`).
+
 **Produção: NO-GO.** Rebuild apenas na VPS; não alterar `projetoacademia`, volumes prod ou Coolify Strict.
 
 ## 1. Build e validação da imagem PHP Alpine
