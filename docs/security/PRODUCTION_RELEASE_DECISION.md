@@ -24,6 +24,8 @@
 | MySQL `nexshape-production-mysql` | Trivy **0** H/C; Grype **7** H (majoria FIPS/mismatch) | **Condicional** — ver §2 e matriz em SECURITY_FINAL_BLOCKERS §3 |
 | PHP Alpine `alpine-poc` (POC) | Grype **2** H (`sqlite-libs`); Trivy **0** H/C; build VPS OK | **Não produção** — homologação C1–C15 em **staging 1**; CVE **upstream** (§4.2) |
 
+**Imagens homologadas staging 1 (`fc9d812` / `c197221`, 2026-12-31):** Grype reporta **8× High** em `nexshape-production-php:alpine-fc9d812`, **5× High** em `nexshape-production-web:fc9d812` e **7× High** em `nexshape-production-mysql:c197221` (detalhe e mitigações em [PR39_FC9D812_VULNERABILITY_RECONCILIATION.md](./PR39_FC9D812_VULNERABILITY_RECONCILIATION.md)). Esses achados **bloqueiam** Coolify Strict em produção; **não** bloqueiam, por política documentada, a homologação HTTPS isolada com BasicAuth e rede internal.
+
 O Compose de produção **não** permite deploy parcial pelo Coolify; portanto **NO-GO global** até PHP passar ou existir **decisão formal de risco aceito** (fora do escopo deste documento técnico — requer aprovação de negócio e registro de exceção **por CVE**, não lista genérica).
 
 ---
