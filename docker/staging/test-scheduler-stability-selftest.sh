@@ -78,8 +78,11 @@ bash "$SCEN" "$tmpdir/none" wrappers-only
 [ "$(proc_count "$tmpdir/none" schedule:work)" = "0" ] || fail "none real"
 
 bash "$SCEN" "$tmpdir/miss" missing-exe
+set +e
 out="$(STABILITY_PROC_ROOT="$tmpdir/miss" sh "$COUNT_SH" schedule:work 2>/dev/null | tr -d '[:space:]')"
-[ "$out" = "ERR" ] || fail "missing-exe esperado ERR, obteve $out"
+miss_rc=$?
+set -e
+[ "$out" = "ERR" ] || fail "missing-exe esperado ERR, obteve '${out}' (rc=${miss_rc})"
 
 threads=$(STABILITY_PROC_ROOT="$FIX" sh "${ROOT}/docker/staging/stability-thread-count.sh" | tr -d '[:space:]')
 [ "$threads" = "7" ] || fail "threads esperado 7, obteve $threads"
