@@ -41,19 +41,52 @@ stability_selftest_eval_mem 300 300 410 390 395
 [ "$STABILITY_EVAL_MEM_SUSTAINED_FAIL" -eq 0 ] || fail "no sustained"
 echo OK mem
 
-echo "==> proc count fixture"
-bash "${ROOT}/docker/staging/fixtures/stability-proc/build-fixture.sh"
-export STABILITY_PROC_ROOT="${ROOT}/docker/staging/fixtures/stability-proc"
-if command -v php >/dev/null 2>&1; then
-  n="$(stability_count_artisan_local schedule:work)"
-  [ "$n" = "2" ] || fail "schedule:work fixture esperado 2, obteve $n"
-  pw="$(stability_count_artisan_local pulse:work)"
-  [ "$pw" = "1" ] || fail "pulse:work esperado 1, obteve $pw"
-  threads=$(STABILITY_PROC_ROOT="$STABILITY_PROC_ROOT" sh "${ROOT}/docker/staging/stability-thread-count.sh" | tr -d '[:space:]')
-  [ "$threads" = "7" ] || fail "threads esperado 7 (sh+3 php), obteve $threads"
-else
-  echo "SKIP proc exe (php bin ausente no host)"
-fi
+echo "==> proc count fixture (dash/busybox + /proc simulado)"
+FIX="${ROOT}/docker/staging/fixtures/stability-proc"
+SCEN="${ROOT}/docker/staging/fixtures/stability-proc/build-scenario.sh"
+COUNT_SH="${ROOT}/docker/staging/stability-count-artisan.sh"
+
+proc_count() {
+  STABILITY_PROC_ROOT="$1" sh "$COUNT_SH" "$2" | tr -d '[:space:]'
+}
+
+bash "${FIX}/build-fixture.sh"
+export STABILITY_PROC_ROOT="${FIX}"
+n="$(proc_count "$FIX" schedule:work)"
+[ "$n" = "2" ] || fail "fixture base schedule:work esperado 2, obteve $n"
+pw="$(proc_count "$FIX" pulse:work)"
+[ "$pw" = "1" ] || fail "pulse:work esperado 1, obteve $pw"
+sr="$(proc_count "$FIX" schedule:run)"
+[ "$sr" = "0" ] || fail "schedule:run esperado 0 na fixture base, obteve $sr"
+
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+
+bash "$SCEN" "$tmpdir/one" one-work
+[ "$(proc_count "$tmpdir/one" schedule:work)" = "1" ] || fail "one-work"
+
+bash "$SCEN" "$tmpdir/two" two-work
+[ "$(proc_count "$tmpdir/two" schedule:work)" = "2" ] || fail "two-work"
+
+bash "$SCEN" "$tmpdir/wrap" wrappers-only
+[ "$(proc_count "$tmpdir/wrap" schedule:work)" = "0" ] || fail "wrappers-only"
+
+bash "$SCEN" "$tmpdir/abs" abs-paths
+[ "$(proc_count "$tmpdir/abs" schedule:work)" = "1" ] || fail "abs-paths"
+
+bash "$SCEN" "$tmpdir/none" wrappers-only
+[ "$(proc_count "$tmpdir/none" schedule:work)" = "0" ] || fail "none real"
+
+bash "$SCEN" "$tmpdir/miss" missing-exe
+out="$(STABILITY_PROC_ROOT="$tmpdir/miss" sh "$COUNT_SH" schedule:work 2>/dev/null | tr -d '[:space:]')"
+[ "$out" = "ERR" ] || fail "missing-exe esperado ERR, obteve $out"
+
+threads=$(STABILITY_PROC_ROOT="$FIX" sh "${ROOT}/docker/staging/stability-thread-count.sh" | tr -d '[:space:]')
+[ "$threads" = "7" ] || fail "threads esperado 7, obteve $threads"
+
+# Validar com /bin/sh explicitamente (CI usa dash)
+n_dash=$(STABILITY_PROC_ROOT="$FIX" dash "$COUNT_SH" schedule:work | tr -d '[:space:]')
+[ "$n_dash" = "2" ] || fail "dash schedule:work esperado 2, obteve $n_dash"
 echo OK proc
 
 echo "==> dedupe fail reasons"

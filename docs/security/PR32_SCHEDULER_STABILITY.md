@@ -1,5 +1,14 @@
 # PR #32 — Estabilidade scheduler e reciclagem queue
 
+## Regressão CI (selftest `obteve 0`)
+
+| Factor | Detalhe |
+|--------|---------|
+| **Parsing cmdline** | `while read -d ''` não funciona em **dash** (job `staging-guards`) nem em **BusyBox awk** com `RS='\0'`. |
+| **Fixture `exe`** | Symlink dependia de `php` no host; job CI não instala PHP. |
+
+**Correção:** `tr '\0' '\n'` + leitura linha a linha; stub `fixtures/stability-proc/bin/php` versionado.
+
 ## Causa raiz (falso FAIL em bba7944)
 
 | Sintoma observado | Causa |
