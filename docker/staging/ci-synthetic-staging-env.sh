@@ -11,6 +11,15 @@ staging_ci_canonical_env_path() {
     echo "${STAGING_REPO_ROOT}/docker/.env.staging"
 }
 
+# Falha no CI quando um teste obrigatório tentaria SKIP (imagens reais exigidas).
+staging_ci_forbid_skip() {
+    local reason="$1"
+    if [ "${NEXSHAPE_CI_REQUIRE_REAL_IMAGES:-}" = "1" ]; then
+        echo "FATAL: teste obrigatório não pode ser ignorado: $reason" >&2
+        exit 1
+    fi
+}
+
 # Escreve env de teste a partir de docker/env.staging.example (sem openssl — determinístico no CI).
 staging_ci_write_synthetic_env_to() {
     local dest="$1"
@@ -19,8 +28,8 @@ staging_ci_write_synthetic_env_to() {
         echo "FATAL: modelo ausente: $example" >&2
         return 1
     fi
-    local php_image="${NEXSHAPE_CI_PHP_IMAGE:-nexshape-production-php:alpine-0bfc4c0}"
-    local web_image="${NEXSHAPE_CI_WEB_IMAGE:-nexshape-production-web:0bfc4c0}"
+    local php_image="${NEXSHAPE_CI_PHP_IMAGE:-nexshape-production-php:alpine-fc9d812}"
+    local web_image="${NEXSHAPE_CI_WEB_IMAGE:-nexshape-production-web:fc9d812}"
     local mysql_image="${NEXSHAPE_CI_MYSQL_IMAGE:-nexshape-production-mysql:c197221}"
     local redis_image="${NEXSHAPE_CI_REDIS_IMAGE:-nexshape-production-redis:c197221}"
 
@@ -66,4 +75,14 @@ staging_ci_cleanup_provisioned_canonical_env() {
     canonical="$(staging_ci_canonical_env_path)"
     rm -f "$canonical"
     STAGING_CI_CREATED_CANONICAL_ENV=0
+}
+
+staging_ci_require_image_local() {
+    local ref="$1"
+    if ! docker image inspect "$ref" >/dev/null 2>&1; then
+        staging_ci_forbid_skip "imagem ausente no runner: ${ref}"
+        echo "SKIP: imagem ausente: ${ref}"
+        return 1
+    fi
+    return 0
 }

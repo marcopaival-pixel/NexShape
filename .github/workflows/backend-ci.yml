@@ -140,15 +140,39 @@ jobs:
 
   staging-guards:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     defaults:
       run:
         working-directory: .
     env:
       NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS: "1"
+      NEXSHAPE_CI_REQUIRE_REAL_IMAGES: "1"
       NEXSHAPE_CI_PHP_IMAGE: nexshape-production-php:alpine-fc9d812
       NEXSHAPE_CI_WEB_IMAGE: nexshape-production-web:fc9d812
+      NEXSHAPE_CI_MYSQL_IMAGE: nexshape-production-mysql:c197221
+      NEXSHAPE_CI_REDIS_IMAGE: nexshape-production-redis:c197221
+      NEXSHAPE_PHP_IMAGE: nexshape-production-php:alpine-fc9d812
+      NEXSHAPE_WEB_IMAGE: nexshape-production-web:fc9d812
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Log in to GHCR (pull imagens fc9d812 se publicadas)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Provision NexShape images fc9d812 / c197221 (runner CI)
+        run: bash docker/staging/ci-provision-fc9d812-images.sh
+      - name: Upload CI image digest manifest (não equivale VPS)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-ci-image-digests
+          path: docker/staging/fixtures/ci-runner-image-digests.txt
       - name: Staging ops guards and compose validator
         run: bash docker/staging/test-staging-ops.sh
 
@@ -182,6 +206,7 @@ jobs:
         working-directory: .
     env:
       NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS: "1"
+      NEXSHAPE_CI_REQUIRE_REAL_IMAGES: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Staging HTTPS Traefik and ingress topology tests

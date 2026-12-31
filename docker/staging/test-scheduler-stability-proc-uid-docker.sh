@@ -65,10 +65,12 @@ unset "_STABILITY_CONTAINER_APP_UID[$cid_fixture]"
 
 unset STABILITY_DOCKER_PROC_ROOT
 
+# shellcheck source=docker/staging/ci-synthetic-staging-env.sh
+. "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
+
 if [ -z "$IMAGE" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  echo "AVISO: NEXSHAPE_PHP_IMAGE ausente — pulando schedule:work real (UID/lib validados acima)"
-  echo "OK: test-scheduler-stability-proc-uid-docker.sh"
-  exit 0
+  staging_ci_forbid_skip "schedule:work real na imagem NexShape (proc uid)"
+  fail "NEXSHAPE_PHP_IMAGE ausente no runner"
 fi
 
 APP_KEY="${NEXSHAPE_TEST_APP_KEY:-base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=}"

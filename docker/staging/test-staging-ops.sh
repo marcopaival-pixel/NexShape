@@ -58,6 +58,9 @@ bash -n "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-compose-merge.sh"
 bash -n "${ROOT}/docker/staging/test-staging-allowlist-fc9d812.sh"
 bash -n "${ROOT}/docker/staging/validate-docker-hostconfig.sh"
+bash -n "${ROOT}/docker/staging/ci-provision-fc9d812-images.sh"
+bash -n "${ROOT}/docker/staging/test-staging-debug-bootstrap.sh"
+bash -n "${ROOT}/docker/staging/test-staging-rollback-https-ci.sh"
 echo OK syntax
 
 # shellcheck source=docker/staging/ci-synthetic-staging-env.sh
@@ -273,8 +276,14 @@ bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
 echo "==> scheduler stability queue recycle (teste acelerado)"
 bash "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
 
-echo "==> scheduler stability preflight docker (opcional, stack descartável)"
+echo "==> scheduler stability preflight docker (stack descartável)"
 bash "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
+
+echo "==> debug-bootstrap (bloqueio remoto)"
+bash "${ROOT}/docker/staging/test-staging-debug-bootstrap.sh"
+
+echo "==> rollback HTTPS (CI dry-run traefik + env)"
+bash "${ROOT}/docker/staging/test-staging-rollback-https-ci.sh"
 
 echo "==> ingress HTTPS (validadores)"
 bash "${ROOT}/docker/staging/test-staging-ingress.sh"
