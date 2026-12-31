@@ -106,6 +106,10 @@ pfx="$(stability_laravel_redis_prefix "${ROOT}/docker/env.staging.example")"
 echo "prefix=${pfx}"
 echo OK proc
 
+echo "==> proc count method"
+[ "$STABILITY_PROCESS_COUNT_METHOD" = proc_argv_exe_uid ] || fail "STABILITY_PROCESS_COUNT_METHOD"
+echo OK proc_method
+
 echo "==> normalize_health"
 [ "$(stability_normalize_health '')" = unknown ] || fail "empty health"
 [ "$(stability_normalize_health healthy)" = healthy ] || fail "healthy"
