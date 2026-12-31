@@ -5,7 +5,11 @@
 # Saída: contagem ou ERR se leitura obrigatória falhar.
 set -eu
 
-needle="${1:?command}"
+needle="${STABILITY_ARTISAN_NEEDLE:-${1:-}}"
+if [ -z "$needle" ]; then
+  printf 'ERR\n'
+  exit 1
+fi
 PROC_ROOT="${STABILITY_PROC_ROOT:-/proc}"
 
 if [ ! -d "$PROC_ROOT" ]; then
@@ -105,6 +109,10 @@ for entry in "$PROC_ROOT"/*; do
     continue
   fi
 
+  if ! cmdline_matches_needle "$entry/cmdline" "$needle"; then
+    continue
+  fi
+
   if [ ! -e "$entry/exe" ]; then
     errors=$((errors + 1))
     continue
@@ -115,9 +123,7 @@ for entry in "$PROC_ROOT"/*; do
     continue
   fi
 
-  if cmdline_matches_needle "$entry/cmdline" "$needle"; then
-    count=$((count + 1))
-  fi
+  count=$((count + 1))
 done
 
 if [ "$procs_checked" -eq 0 ]; then

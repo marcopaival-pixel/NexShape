@@ -147,7 +147,11 @@ class StabilityEventsTest(unittest.TestCase):
 
     def test_missing_heartbeat_after_restart(self):
         cid = "cid1"
-        hb = [{"ts": "1970-01-01T00:58:00Z", "queue_ts": "3500"}, {"ts": "1970-01-01T01:05:00Z", "queue_ts": "NA"}]
+        hb = [
+            {"ts": "1970-01-01T00:58:00Z", "queue_ts": "3500"},
+            {"ts": "1970-01-01T00:59:00Z", "queue_ts": "3560"},
+            {"ts": "1970-01-01T01:05:00Z", "queue_ts": "NA"},
+        ]
         res = analyze_stability(
             events=[die_event(cid, 0, 3600.0), start_event(cid, 3640.0)],
             queue_container_ids=[cid],
@@ -159,6 +163,26 @@ class StabilityEventsTest(unittest.TestCase):
             restart_delta_queue=1,
         )
         self.assertGreaterEqual(res.unknown_restarts + res.unexpected_restarts, 1)
+        self.assertNotEqual(res.queue_heartbeat_gap_seconds, 9999.0)
+
+    def test_never_collected_heartbeat_not_9999(self):
+        cid = "cid1"
+        hb = [
+            {"ts": "1970-01-01T00:58:00Z", "queue_ts": "NA"},
+            {"ts": "1970-01-01T01:05:00Z", "queue_ts": "NA"},
+        ]
+        res = analyze_stability(
+            events=[die_event(cid, 0, 3600.0), start_event(cid, 3640.0)],
+            queue_container_ids=[cid],
+            queue_started_at={cid: 0.0},
+            queue_inspect={"Config": {"Cmd": ["php", "artisan", "queue:work", "--max-time=3600"]}},
+            health_rows=[],
+            heartbeat_samples=hb,
+            oom_delta=0,
+            restart_delta_queue=1,
+        )
+        self.assertIsNone(res.queue_heartbeat_gap_seconds)
+        self.assertFalse(res.evidence_complete)
 
     def test_transient_queue_health_only(self):
         rows = [

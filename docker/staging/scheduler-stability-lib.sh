@@ -182,7 +182,7 @@ stability_count_artisan() {
         return 0
     fi
     n="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
-        docker exec -i "$cid" sh -s "$needle" <"$STABILITY_COUNT_ARTISAN_SH" 2>/dev/null || echo "ERR")"
+        docker exec -i -e "STABILITY_ARTISAN_NEEDLE=${needle}" "$cid" sh -s <"$STABILITY_COUNT_ARTISAN_SH" 2>/dev/null || echo "ERR")"
     n="$(printf '%s' "$n" | tr -d '[:space:]')"
     if [ "$n" = ERR ] || [ "$n" = NA ] || ! [[ "$n" =~ ^[0-9]+$ ]]; then
         echo "NA"
@@ -336,27 +336,215 @@ stability_inspect_json() {
         docker inspect "$cid" 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(d[0] if d else {}))' 2>/dev/null
 }
 
+stability_laravel_redis_prefix() {
+    local env_file="${1:-}"
+    python3 "${_STABILITY_LIB_DIR}/stability_redis_prefix.py" "$env_file" 2>/dev/null || echo ""
+}
+
 stability_queue_heartbeat_ts() {
     local redis_cid="$1"
     local password="${2:-}"
-    local raw
+    local env_file="${3:-}"
+    local logical_key="nexshape:worker:heartbeat:queue"
+    local prefix full_key raw keys
     if [ -z "$redis_cid" ]; then
         echo "NA"
         return 0
     fi
-    if [ -n "$password" ]; then
-        raw="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
-            redis-cli -a "$password" --no-auth-warning GET nexshape:worker:heartbeat:queue 2>/dev/null || echo "")"
+    prefix="$(stability_laravel_redis_prefix "$env_file")"
+    if [ -n "$prefix" ]; then
+        full_key="${prefix}${logical_key}"
     else
-        raw="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
-            redis-cli GET nexshape:worker:heartbeat:queue 2>/dev/null || echo "")"
+        full_key="$logical_key"
     fi
+    _redis_cli() {
+        if [ -n "$password" ]; then
+            stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
+                redis-cli -a "$password" --no-auth-warning "$@" 2>/dev/null
+        else
+            stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
+                redis-cli "$@" 2>/dev/null
+        fi
+    }
+    raw="$(_redis_cli GET "$full_key" || echo "")"
     raw="$(printf '%s' "$raw" | tr -d '[:space:]')"
+    if [ -z "$raw" ] || ! [[ "$raw" =~ ^[0-9]+$ ]]; then
+        keys="$(_redis_cli --scan --pattern "*${logical_key}" | head -n1 | tr -d '[:space:]' || true)"
+        if [ -n "$keys" ]; then
+            raw="$(_redis_cli GET "$keys" || echo "")"
+            raw="$(printf '%s' "$raw" | tr -d '[:space:]')"
+        fi
+    fi
     if [ -z "$raw" ] || ! [[ "$raw" =~ ^[0-9]+$ ]]; then
         echo "NA"
         return 0
     fi
     echo "$raw"
+}
+
+# Uma amostra de coleta (pré-voo / diagnóstico). Imprime pares field=value.
+stability_collect_sample_fields() {
+    local sched_cid="$1"
+    local redis_cid="$2"
+    local env_file="$3"
+    local redis_password="$4"
+    local project="$5"
+    local needle_sw="schedule:work"
+    local needle_sr="schedule:run"
+    local needle_pw="pulse:work"
+    local mem cpu pids threads sw sr pw pulse_n q_hb host_mem
+
+    mem="$(stability_mem_mib_from_stats "$sched_cid")"
+    cpu="$(stability_cpu_pct_from_stats "$sched_cid")"
+    pids="$(stability_pids_in_container "$sched_cid")"
+    threads="$(stability_threads_in_container "$sched_cid")"
+    sw="$(stability_count_artisan "$sched_cid" "$needle_sw")"
+    sr="$(stability_count_artisan "$sched_cid" "$needle_sr")"
+    pw="$(stability_count_artisan "$sched_cid" "$needle_pw")"
+    pulse_n="$(stability_pulse_container_count "$project")"
+    q_hb="$(stability_queue_heartbeat_ts "$redis_cid" "$redis_password" "$env_file")"
+    host_mem="$(stability_host_mem_snapshot)"
+
+    printf 'mem=%s cpu=%s pids=%s threads=%s schedule_work=%s schedule_run=%s pulse_work=%s pulse_containers=%s queue_heartbeat_ts=%s host_mem=%s\n' \
+        "$mem" "$cpu" "$pids" "$threads" "$sw" "$sr" "$pw" "$pulse_n" "$q_hb" "$host_mem"
+}
+
+# Lista campos NA/ERR de uma amostra (stderr-safe). Args: mem cpu pids threads sw sr pw ...
+stability_collection_error_fields() {
+    local mem="$1" cpu="$2" pids="$3" threads="$4" schedule_work="$5" schedule_run="$6" pulse_work="$7"
+    local -a vals=("$mem" "$cpu" "$pids" "$threads" "$schedule_work" "$schedule_run" "$pulse_work")
+    local labels=(mem cpu pids threads schedule_work schedule_run pulse_work)
+    local i label val
+    local -a bad=()
+    for i in "${!labels[@]}"; do
+        label="${labels[$i]}"
+        val="${vals[$i]}"
+        if [ "$val" = NA ] || [ "$val" = ERR ]; then
+            bad+=("$label")
+        fi
+    done
+    if [ "${#bad[@]}" -eq 0 ]; then
+        printf '-'
+    else
+        local IFS=,
+        printf '%s' "${bad[*]}"
+    fi
+}
+
+# Pré-voo obrigatório antes do cronómetro do teste. Exit 0 = OK, 1 = falha de coleta/saúde.
+stability_run_preflight() {
+    local -n compose_ref="$1"
+    local project="$2"
+    local env_file="$3"
+    local redis_password="$4"
+    local pulse_driver="$5"
+    local sched_cid redis_cid queue_cid
+    local sw sr pw preflight_fail=0
+    local oom_base events_tmp ev_pid ev_lines
+    local -a required_services=("${STABILITY_REQUIRED_SERVICES[@]}")
+
+    echo "=== Pré-voo coleta (scheduler stability) ==="
+
+    echo "containers (${#required_services[@]} serviços):"
+    for svc in "${required_services[@]}"; do
+        cid="$(stability_compose_service_id compose_ref "$svc")"
+        if [ -z "$cid" ]; then
+            echo "  ${svc}: FALHA — ausente"
+            preflight_fail=1
+            continue
+        fi
+        short="${cid:0:12}"
+        health="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+            docker inspect "$cid" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' 2>/dev/null || echo NA)"
+        echo "  ${svc}: id=${short} health=${health}"
+    done
+
+    sched_cid="$(stability_compose_service_id compose_ref scheduler)"
+    redis_cid="$(stability_compose_service_id compose_ref redis)"
+    queue_cid="$(stability_compose_service_id compose_ref queue)"
+
+    if [ -z "$sched_cid" ]; then
+        echo "scheduler: FALHA — container ausente"
+        return 1
+    fi
+
+    sw="$(stability_count_artisan "$sched_cid" 'schedule:work')"
+    sr="$(stability_count_artisan "$sched_cid" 'schedule:run')"
+    pw="$(stability_count_artisan "$sched_cid" 'pulse:work')"
+    echo -n "schedule:work (exactamente 1): "
+    if [ "$sw" = "$STABILITY_SCHEDULE_WORK_EXACT" ]; then
+        echo "OK (${sw})"
+    else
+        echo "FALHA (valor=${sw:-NA}, método=${STABILITY_PROCESS_COUNT_METHOD})"
+        preflight_fail=1
+    fi
+    echo "schedule:run: ${sr:-NA} | pulse:work: ${pw:-NA} (driver=${pulse_driver})"
+
+    sample_out="$(stability_collect_sample_fields "$sched_cid" "$redis_cid" "$env_file" "$redis_password" "$project")"
+    echo "amostra coleta: ${sample_out}"
+    while IFS='=' read -r key val; do
+        [ -z "${key:-}" ] && continue
+        case "$key" in
+            mem|pids|threads|schedule_work|schedule_run|pulse_work|queue_heartbeat_ts)
+                if [ "$val" = NA ] || [ "$val" = ERR ]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val}"
+                    preflight_fail=1
+                elif ! [[ "$val" =~ ^[0-9]+$ ]]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val} (não inteiro)"
+                    preflight_fail=1
+                fi
+                ;;
+            cpu)
+                if [ "$val" = NA ] || [ "$val" = ERR ]; then
+                    echo "  coleta obrigatória FALHA: cpu=${val}"
+                    preflight_fail=1
+                elif ! [[ "$val" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+                    echo "  coleta obrigatória FALHA: cpu=${val} (não numérico)"
+                    preflight_fail=1
+                fi
+                ;;
+        esac
+    done <<EOF
+$sample_out
+EOF
+
+    echo -n "docker events (5s): "
+    events_tmp="$(mktemp)"
+    ev_pid="$(stability_event_monitor_start "$project" "$events_tmp")"
+    sleep 5
+    stability_event_monitor_stop "$ev_pid"
+    ev_lines="$(wc -l <"$events_tmp" | tr -d '[:space:]')"
+    rm -f "$events_tmp"
+    echo "${ev_lines} linha(s) capturadas (stream activo)"
+
+    echo -n "OOM kernel baseline: "
+    oom_base="$(stability_oom_baseline_count)"
+    echo "$oom_base"
+
+    if [ -n "$sched_cid" ]; then
+        echo -n "scheduler limites HostConfig: "
+        if stability_record_hostconfig_json "$sched_cid" /dev/null; then
+            echo "inspect OK"
+        else
+            echo "FALHA inspect"
+            preflight_fail=1
+        fi
+    fi
+
+    echo -n "rede backend internal: "
+    if stability_verify_backend_internal 2>/dev/null; then
+        echo "OK"
+    else
+        echo "FALHA"
+        preflight_fail=1
+    fi
+
+    if [ "$preflight_fail" -ne 0 ]; then
+        echo "=== Pré-voo: FALHA — corrigir coleta antes do teste prolongado ==="
+        return 1
+    fi
+    echo "=== Pré-voo: OK ==="
+    return 0
 }
 
 stability_event_monitor_start() {

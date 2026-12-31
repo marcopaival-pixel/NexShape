@@ -19,6 +19,16 @@
 
 **Hipótese confirmada:** reciclagem programada do worker queue (~1 h), com gap de heartbeat ~61 s (00:18:01 → 00:19:02 UTC), sem OOM.
 
+## PR #34 — INCONCLUSIVE na VPS (coleta `NA` + `queue_heartbeat_gap_seconds=9999`)
+
+| Sintoma | Causa raiz |
+|---------|------------|
+| `valid_samples=0`, `schedule_*=NA`, `collection_errors` = todas as amostras | `stability-count-artisan.sh` abortava com `ERR` quando outro PHP no scheduler (ex. `nexshape:worker-heartbeat`) não passava validação de `/proc/PID/exe`, mesmo o `schedule:work` real estando correto. |
+| `queue_heartbeat_ts=NA` em todas as amostras | Leitura Redis sem prefixo Laravel (`{slug(APP_NAME)}_database_`); a chave lógica é `nexshape:worker:heartbeat:queue`, mas no Redis físico é prefixada. |
+| `queue_heartbeat_gap_seconds=9999` + `unknown_restarts` | Sentinela `9999` quando amostras pós-reinício tinham `NA` (falha de coleta), confundida com indisponibilidade real do queue. |
+
+**Correção PR #34:** validar `exe` só para processos que casam argv `artisan` + needle; `STABILITY_ARTISAN_NEEDLE` no `docker exec`; `stability_redis_prefix.py` + `SCAN` fallback; pré-voo `--preflight-only`; coluna `collection_fields_failed` em `samples.tsv`.
+
 ## Correção
 
 - Contagem de workers: `stability-count-artisan.sh` / `stability-thread-count.sh` via `/proc` (`comm`, `exe`, argv `\0`).
