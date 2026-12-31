@@ -33,7 +33,10 @@ main() {
         log "FATAL: container Traefik não encontrado — defina NEXSHAPE_COOLIFY_PROXY_CONTAINER"
         exit 1
     }
-  PROXY_CONTAINER="$proxy"
+    export NEXSHAPE_COOLIFY_PROXY_CONTAINER="$proxy"
+    COOLIFY_PROXY_CONTAINER="$proxy"
+    STAGING_COMPOSE_PROJECT_NAME="${STAGING_COMPOSE_PROJECT_NAME:-nexshape-staging-1}"
+    export STAGING_COMPOSE_PROJECT_NAME
     ingress_prepare_network >/dev/null
 
     if ingress_proxy_connected; then

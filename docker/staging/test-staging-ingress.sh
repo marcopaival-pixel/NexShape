@@ -67,6 +67,9 @@ for name, svc in cfg["services"].items():
 print("OK isolamento serviços")
 PY
 
+echo "==> validate-staging-https-env.py"
+bash "${ROOT}/docker/staging/test-staging-https-env.sh"
+
 echo "==> validate-trusted-proxies.py"
 run_python3 "${ROOT}/docker/staging/validate-trusted-proxies.py" "172.28.0.0/24"
 expect_fail() {

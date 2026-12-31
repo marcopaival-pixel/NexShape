@@ -15,7 +15,7 @@ fi
 # shellcheck source=docker/staging/staging-compose-lib.sh
 . "${REPO_ROOT}/docker/staging/staging-compose-lib.sh"
 export STAGING_REPO_ROOT="$REPO_ROOT"
-STAGING_COMPOSE_PROJECT_NAME="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+STAGING_COMPOSE_PROJECT_NAME="nexshape-staging-1"
 PROJECT_NAME="$STAGING_COMPOSE_PROJECT_NAME"
 # shellcheck source=docker/staging/staging-guards.sh
 . "${REPO_ROOT}/docker/staging/staging-guards.sh"

@@ -6,7 +6,7 @@
 `/root/nexshape-security/stability-60min-4c95cf7-20261231_133030/scheduler-stability-20261231T133030Z`
 
 **Data da auditoria (repositório):** 2026-12-31  
-**Branch de trabalho (dev):** `fix/stability-preflight-sample-contract-pr37` (PR #37); alinhar `main` na VPS após merge deste PR e do #37.
+**Erratum (PR #39):** contagens Grype/Trivy da tag `fc9d812` foram **substituídas** por [PR39_FC9D812_VULNERABILITY_RECONCILIATION.md](./PR39_FC9D812_VULNERABILITY_RECONCILIATION.md) (VPS `scans-pr30`). Este ficheiro mantém-se como inventário de gates; não usar §3.1–3.2 para números de CVE.
 
 ---
 
