@@ -21,8 +21,10 @@ if [ -z "$IMAGE" ] || ! command -v docker >/dev/null 2>&1; then
 fi
 staging_ci_require_image_local "$IMAGE" || exit 0
 
+APP_KEY="${NEXSHAPE_TEST_APP_KEY:-base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=}"
+
 echo "==> Imagem PHP: REMOTE_ADDR remoto → Forbidden"
-docker run --rm "$IMAGE" php -r '
+docker run --rm --entrypoint php -e "APP_KEY=${APP_KEY}" -e APP_ENV=staging "$IMAGE" -r '
 $_SERVER["REMOTE_ADDR"] = "203.0.113.50";
 ob_start();
 include "/var/www/html/public/debug-bootstrap.php";
