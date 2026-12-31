@@ -37,6 +37,7 @@ bash -n "${ROOT}/docker/staging/test-scheduler-stability.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability-disposable-project-contract.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-sample-contract.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-accelerated-modalities.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
@@ -280,6 +281,9 @@ run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
 
 echo "==> scheduler stability queue recycle (teste acelerado)"
 run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
+
+echo "==> scheduler stability disposable project contract"
+bash "${ROOT}/docker/staging/test-scheduler-stability-disposable-project-contract.sh"
 
 echo "==> scheduler stability preflight docker (stack descartável)"
 run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"

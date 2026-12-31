@@ -30,8 +30,29 @@ staging_compose_required_files_exist() {
     return 0
 }
 
+# Projeto efetivo do CLI Compose (após STAGING_COMPOSE_PROJECT_NAME / PROJECT_NAME).
+staging_compose_resolve_project_name() {
+    printf '%s' "${STAGING_COMPOSE_PROJECT_NAME:-${PROJECT_NAME:-${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}}}"
+}
+
 _staging_compose_project_name() {
-    printf '%s' "${STAGING_COMPOSE_PROJECT_NAME:-${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}}"
+    staging_compose_resolve_project_name
+}
+
+# staging_admin_entry_init zera STAGING_COMPOSE_PROJECT_NAME se PROJECT_NAME ainda não estiver definido —
+# obrigatório para stacks descartáveis no CI.
+staging_compose_bind_ephemeral_project() {
+    local project="${1:?project}"
+    STAGING_COMPOSE_PROJECT_NAME="$project"
+    PROJECT_NAME="$project"
+    export COMPOSE_PROJECT_NAME="$project"
+}
+
+# docker compose -f docker/... exige cwd = raiz do monorepo.
+staging_compose_exec() {
+    local repo="${STAGING_REPO_ROOT:?STAGING_REPO_ROOT obrigatório}"
+    staging_compose_build_cmd || return 1
+    ( cd "$repo" && "${STAGING_COMPOSE_CMD[@]}" "$@" )
 }
 
 # Preenche STAGING_COMPOSE_CMD (array) — project, ficheiros, --env-file.
