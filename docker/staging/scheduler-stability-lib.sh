@@ -159,6 +159,15 @@ stability_oom_delta() {
         echo "NA"
         return 0
     fi
+    if ! [[ "$baseline" =~ ^[0-9]+$ ]] || ! [[ "$now" =~ ^[0-9]+$ ]]; then
+        echo "NA"
+        return 0
+    fi
+    if [ "$now" -lt "$baseline" ]; then
+        # Buffer circular do kernel (dmesg) — não interpretar como ausência de OOM novos.
+        echo "ROTATED"
+        return 0
+    fi
     echo $((now - baseline))
 }
 
@@ -585,7 +594,13 @@ stability_queue_heartbeat_ts() {
     echo "$raw"
 }
 
-# Uma amostra de coleta (pré-voo / diagnóstico). Imprime pares field=value.
+# Campos obrigatórios do contrato de amostra (ordem canónica).
+STABILITY_SAMPLE_FIELD_ORDER=(
+    mem cpu pids threads schedule_work schedule_run pulse_work
+    pulse_containers queue_heartbeat_ts host_mem
+)
+
+# Uma amostra de coleta (pré-voo / diagnóstico). Um registo field=value por linha (primeiro '=' separa chave).
 stability_collect_sample_fields() {
     local sched_cid="$1"
     local redis_cid="$2"
@@ -608,8 +623,189 @@ stability_collect_sample_fields() {
     q_hb="$(stability_queue_heartbeat_ts "$redis_cid" "$redis_password" "$env_file")"
     host_mem="$(stability_host_mem_snapshot)"
 
-    printf 'mem=%s cpu=%s pids=%s threads=%s schedule_work=%s schedule_run=%s pulse_work=%s pulse_containers=%s queue_heartbeat_ts=%s host_mem=%s\n' \
+    printf 'mem=%s\ncpu=%s\npids=%s\nthreads=%s\nschedule_work=%s\nschedule_run=%s\npulse_work=%s\npulse_containers=%s\nqueue_heartbeat_ts=%s\nhost_mem=%s\n' \
         "$mem" "$cpu" "$pids" "$threads" "$sw" "$sr" "$pw" "$pulse_n" "$q_hb" "$host_mem"
+}
+
+# Linha única legível (evidências / logs); não usar para parsing.
+stability_sample_fields_display_line() {
+    local records="$1"
+    local key val
+    local -a parts=()
+    local line
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%%[$'\r']*}"
+        [ -z "$line" ] && continue
+        key="${line%%=*}"
+        val="${line#*=}"
+        parts+=("${key}=${val}")
+    done <<<"$records"
+    local IFS=' '
+    printf '%s' "${parts[*]}"
+}
+
+# Preenche map nome→valor a partir de registos por linha. Exit 1 se formato inválido.
+stability_sample_parse_records() {
+    local records="$1"
+    local map_name="$2"
+    local -n _sample_map="$map_name"
+    local line key val
+    _sample_map=()
+    if [ -z "$records" ]; then
+        return 1
+    fi
+    # Here-string acrescenta '\n' final — detectar legado pela presença de espaço antes de outro campo.
+    if [[ "$records" != *$'\n'* ]]; then
+        if [[ "$records" =~ (^|[[:space:]])[a-z_]+= ]]; then
+            local legacy_extra=0
+            local _tok
+            for _tok in $records; do
+                case "$_tok" in
+                    *=*) legacy_extra=$((legacy_extra + 1)) ;;
+                esac
+            done
+            if [ "$legacy_extra" -gt 1 ]; then
+                return 2
+            fi
+        fi
+    fi
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%%[$'\r']*}"
+        [ -z "$line" ] && continue
+        case "$line" in
+            *=*) ;;
+            *)
+                return 1
+                ;;
+        esac
+        key="${line%%=*}"
+        val="${line#*=}"
+        [ -z "$key" ] && return 1
+        if [ -n "${_sample_map[$key]+x}" ]; then
+            _sample_map["__duplicate__${key}"]="$val"
+        fi
+        _sample_map[$key]="$val"
+    done <<<"$records"
+    return 0
+}
+
+stability_validate_host_mem_value() {
+    local raw="$1"
+    local avail swap
+    if [ "$raw" = NA ] || [ "$raw" = ERR ]; then
+        printf 'host_mem=%s (indisponível)\n' "$raw"
+        return 1
+    fi
+    if [[ "$raw" =~ ^avail_kib=([0-9]+)[[:space:]]+swap_free_kib=([0-9]+)$ ]]; then
+        avail="${BASH_REMATCH[1]}"
+        swap="${BASH_REMATCH[2]}"
+        [ "$avail" -ge 0 ] && [ "$swap" -ge 0 ] && return 0
+    fi
+    printf 'host_mem=%s (formato inválido; esperado avail_kib=<int> swap_free_kib=<int>)\n' "$raw"
+    return 1
+}
+
+# Valida amostra parseada. Mensagens em stderr; exit 0 se OK.
+stability_validate_collected_sample() {
+    local pulse_driver="${1:-storage}"
+    local records="$2"
+    local -A fields=()
+    local key val fail=0
+    local -a required=(mem cpu pids threads schedule_work schedule_run pulse_work
+        pulse_containers queue_heartbeat_ts host_mem)
+
+    local parse_rc=0
+    stability_sample_parse_records "$records" fields || parse_rc=$?
+    case "$parse_rc" in
+        0) ;;
+        2)
+            echo "  coleta obrigatória FALHA: formato legado (linha única); use registos um campo por linha" >&2
+            return 1
+            ;;
+        *)
+            echo "  coleta obrigatória FALHA: registos de amostra inválidos ou vazios" >&2
+            return 1
+            ;;
+    esac
+
+    for key in "${!fields[@]}"; do
+        case "$key" in
+            __duplicate__*)
+                echo "  coleta obrigatória FALHA: campo duplicado ${key#__duplicate__}" >&2
+                fail=1
+                ;;
+        esac
+    done
+
+    for key in "${required[@]}"; do
+        val="${fields[$key]:-}"
+        if [ -z "$val" ]; then
+            echo "  coleta obrigatória FALHA: campo ausente ${key}" >&2
+            fail=1
+            continue
+        fi
+        case "$key" in
+            mem|pids|threads|schedule_run|pulse_work|pulse_containers)
+                if [ "$val" = NA ] || [ "$val" = ERR ] || [ "$val" = AMBIG ] || [ "$val" = STALE ]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val}" >&2
+                    fail=1
+                elif ! [[ "$val" =~ ^[0-9]+$ ]]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val} (não inteiro)" >&2
+                    fail=1
+                fi
+                ;;
+            schedule_work)
+                if [ "$val" = NA ] || [ "$val" = ERR ] || [ "$val" = AMBIG ] || [ "$val" = STALE ]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val}" >&2
+                    fail=1
+                elif ! [[ "$val" =~ ^[0-9]+$ ]]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val} (não inteiro)" >&2
+                    fail=1
+                elif [ "$val" -ne "$STABILITY_SCHEDULE_WORK_EXACT" ]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val} (esperado ${STABILITY_SCHEDULE_WORK_EXACT})" >&2
+                    fail=1
+                fi
+                ;;
+            cpu)
+                if [ "$val" = NA ] || [ "$val" = ERR ]; then
+                    echo "  coleta obrigatória FALHA: cpu=${val}" >&2
+                    fail=1
+                elif ! [[ "$val" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+                    echo "  coleta obrigatória FALHA: cpu=${val} (não numérico)" >&2
+                    fail=1
+                fi
+                ;;
+            queue_heartbeat_ts)
+                if [ "$val" = NA ] || [ "$val" = ERR ] || [ "$val" = AMBIG ] || [ "$val" = STALE ]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val}" >&2
+                    fail=1
+                elif ! [[ "$val" =~ ^[0-9]+$ ]]; then
+                    echo "  coleta obrigatória FALHA: ${key}=${val} (timestamp inválido)" >&2
+                    fail=1
+                fi
+                ;;
+            host_mem)
+                if ! stability_validate_host_mem_value "$val" >&2; then
+                    fail=1
+                fi
+                ;;
+        esac
+    done
+
+    if [ "$pulse_driver" = storage ]; then
+        val="${fields[pulse_work]:-}"
+        if [[ "$val" =~ ^[0-9]+$ ]] && [ "$val" -gt 0 ]; then
+            echo "  coleta obrigatória FALHA: pulse_work=${val} com PULSE_INGEST_DRIVER=storage" >&2
+            fail=1
+        fi
+        val="${fields[pulse_containers]:-}"
+        if [[ "$val" =~ ^[0-9]+$ ]] && [ "$val" -gt 0 ]; then
+            echo "  coleta obrigatória FALHA: pulse_containers=${val} com PULSE_INGEST_DRIVER=storage" >&2
+            fail=1
+        fi
+    fi
+
+    return "$fail"
 }
 
 # Lista campos NA/ERR de uma amostra (stderr-safe). Args: mem cpu pids threads sw sr pw ...
@@ -706,32 +902,10 @@ stability_run_preflight() {
     echo "schedule:run: ${sr:-NA} | pulse:work: ${pw:-NA} (driver=${pulse_driver})"
 
     sample_out="$(stability_collect_sample_fields "$sched_cid" "$redis_cid" "$env_file" "$redis_password" "$project")"
-    echo "amostra coleta: ${sample_out}"
-    while IFS='=' read -r key val; do
-        [ -z "${key:-}" ] && continue
-        case "$key" in
-            mem|pids|threads|schedule_work|schedule_run|pulse_work|queue_heartbeat_ts)
-                if [ "$val" = NA ] || [ "$val" = ERR ] || [ "$val" = AMBIG ] || [ "$val" = STALE ]; then
-                    echo "  coleta obrigatória FALHA: ${key}=${val}"
-                    preflight_fail=1
-                elif ! [[ "$val" =~ ^[0-9]+$ ]]; then
-                    echo "  coleta obrigatória FALHA: ${key}=${val} (não inteiro)"
-                    preflight_fail=1
-                fi
-                ;;
-            cpu)
-                if [ "$val" = NA ] || [ "$val" = ERR ]; then
-                    echo "  coleta obrigatória FALHA: cpu=${val}"
-                    preflight_fail=1
-                elif ! [[ "$val" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-                    echo "  coleta obrigatória FALHA: cpu=${val} (não numérico)"
-                    preflight_fail=1
-                fi
-                ;;
-        esac
-    done <<EOF
-$sample_out
-EOF
+    echo "amostra coleta: $(stability_sample_fields_display_line "$sample_out")"
+    if ! stability_validate_collected_sample "$pulse_driver" "$sample_out" >&2; then
+        preflight_fail=1
+    fi
 
     echo -n "docker events (5s): "
     events_tmp="$(mktemp)"
@@ -887,13 +1061,17 @@ stability_finalize_verdict() {
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
-    if [ "${STABILITY_EVAL_OOM_DELTA:-0}" != NA ] && [ "${STABILITY_EVAL_OOM_DELTA:-0}" -gt 0 ]; then
+    if [[ "${STABILITY_EVAL_OOM_DELTA:-0}" =~ ^[0-9]+$ ]] && [ "${STABILITY_EVAL_OOM_DELTA:-0}" -gt 0 ]; then
         _stability_fail_reasons+=("novos eventos OOM no kernel durante o teste: +${STABILITY_EVAL_OOM_DELTA}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
-    if [ "${STABILITY_EVAL_OOM_DELTA:-NA}" = NA ]; then
-        _stability_fail_reasons+=("OOM kernel indisponível (dmesg) — evidência incompleta")
+    if [ "${STABILITY_EVAL_OOM_DELTA:-NA}" = NA ] || [ "${STABILITY_EVAL_OOM_DELTA:-NA}" = ROTATED ]; then
+        if [ "${STABILITY_EVAL_OOM_DELTA:-NA}" = ROTATED ]; then
+            _stability_fail_reasons+=("contagem OOM kernel diminuiu (buffer dmesg rodado) — não usar delta negativo como prova")
+        else
+            _stability_fail_reasons+=("OOM kernel indisponível (dmesg) — evidência incompleta")
+        fi
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     fi

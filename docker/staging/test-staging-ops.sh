@@ -35,6 +35,8 @@ bash -n "${ROOT}/docker/staging/test-scheduler-stability.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability-sample-contract.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability-accelerated-modalities.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-failure-docker.sh"
 bash -n "${ROOT}/docker/staging/scan-staging-homolog-images.sh"
@@ -225,6 +227,12 @@ bash "${ROOT}/docker/staging/test-staging-compose-merge.sh"
 echo "==> scheduler stability selftest"
 # PR #32: proc count via tr+NUL (dash/BusyBox) — ver stability-count-artisan.sh
 bash "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
+
+echo "==> scheduler stability sample contract (PR #37)"
+bash "${ROOT}/docker/staging/test-scheduler-stability-sample-contract.sh"
+
+echo "==> scheduler stability modalidades aceleradas"
+bash "${ROOT}/docker/staging/test-scheduler-stability-accelerated-modalities.sh"
 
 echo "==> scheduler stability lib negative"
 bash "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"

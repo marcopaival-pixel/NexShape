@@ -29,6 +29,14 @@
 
 **Correção PR #34:** validar `exe` só para processos que casam argv `artisan` + needle; `STABILITY_ARTISAN_NEEDLE` no `docker exec`; `stability_redis_prefix.py` + `SCAN` fallback; pré-voo `--preflight-only`; coluna `collection_fields_failed` em `samples.tsv`.
 
+## PR #37 — Pré-voo e contrato da amostra
+
+| Sintoma | Causa raiz |
+|---------|------------|
+| Pré-voo FALHA com `cpu=… (não inteiro)` e VPS saudável | `stability_collect_sample_fields` emitia **uma linha**; o pré-voo lia **um campo por linha** → `val` engolia todos os campos após `mem`. |
+
+**Correção:** registos `campo=valor` por linha; `stability_validate_collected_sample` (inclui `host_mem` composto, pulse/storage, sentinelas); OOM `ROTATED` se a contagem dmesg diminuir. Detalhe: `docs/security/STAGING_AUDITORIA_PREVENTIVA.md` e `test-scheduler-stability-sample-contract.sh`.
+
 ## Correção
 
 - Contagem de workers: `stability-count-artisan.sh` / `stability-thread-count.sh` via `/proc` (`comm`, `exe`, argv `\0`).
