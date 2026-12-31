@@ -35,6 +35,7 @@ bash -n "${ROOT}/docker/staging/test-scheduler-stability.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-failure-docker.sh"
 bash -n "${ROOT}/docker/staging/scan-staging-homolog-images.sh"
 bash -n "${ROOT}/docker/staging/test-staging-homolog-scan.sh"
@@ -227,6 +228,9 @@ bash "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 
 echo "==> scheduler stability lib negative"
 bash "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
+
+echo "==> scheduler stability proc uid (Docker obrigatorio)"
+bash "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
 
 echo "==> scheduler stability docker (opcional)"
 bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"

@@ -27,8 +27,10 @@ STABILITY_HEARTBEAT_MAX_AGE_SEC="${STABILITY_HEARTBEAT_MAX_AGE_SEC:-120}"
 STABILITY_QUEUE_RECOVERY_MAX_SEC="${STABILITY_QUEUE_RECOVERY_MAX_SEC:-120}"
 STABILITY_NETWORK_NAME="${STABILITY_NETWORK_NAME:-nexshape-staging-1-net}"
 STABILITY_REQUIRED_SERVICES=(web php queue scheduler reverb mysql redis)
-STABILITY_PROCESS_COUNT_METHOD="proc_argv_exe"
+STABILITY_PROCESS_COUNT_METHOD="proc_argv_exe_uid"
+STABILITY_PROC_COUNT_USER="${STABILITY_PROC_COUNT_USER:-www-data}"
 _STABILITY_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+declare -gA _STABILITY_CONTAINER_APP_UID=()
 STABILITY_COUNT_ARTISAN_SH="${STABILITY_COUNT_ARTISAN_SH:-${_STABILITY_LIB_DIR}/stability-count-artisan.sh}"
 STABILITY_THREAD_COUNT_SH="${STABILITY_THREAD_COUNT_SH:-${_STABILITY_LIB_DIR}/stability-thread-count.sh}"
 
@@ -186,16 +188,63 @@ stability_cpu_pct_from_stats() {
         docker stats --no-stream --format '{{.CPUPerc}}' "$cid" 2>/dev/null | tr -d '% ' || echo "NA"
 }
 
+# UID numérico do utilizador da app (www-data) dentro do container — cache por cid.
+# STABILITY_PROC_COUNT_UID força UID fixo; STABILITY_PROC_COUNT_USER altera o login (default www-data).
+stability_container_app_uid() {
+    local cid="$1"
+    local uid login
+    if [ -z "$cid" ]; then
+        echo "NA"
+        return 0
+    fi
+    if [ -n "${_STABILITY_CONTAINER_APP_UID[$cid]:-}" ]; then
+        printf '%s' "${_STABILITY_CONTAINER_APP_UID[$cid]}"
+        return 0
+    fi
+    if [ -n "${STABILITY_PROC_COUNT_UID:-}" ] && [[ "$STABILITY_PROC_COUNT_UID" =~ ^[0-9]+$ ]]; then
+        _STABILITY_CONTAINER_APP_UID[$cid]="$STABILITY_PROC_COUNT_UID"
+        printf '%s' "$STABILITY_PROC_COUNT_UID"
+        return 0
+    fi
+    login="${STABILITY_PROC_COUNT_USER:-www-data}"
+    uid="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        docker exec "$cid" id -u "$login" 2>/dev/null | tr -d '[:space:]')"
+    if [[ "$uid" =~ ^[0-9]+$ ]]; then
+        _STABILITY_CONTAINER_APP_UID[$cid]="$uid"
+        printf '%s' "$uid"
+        return 0
+    fi
+    uid="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        docker exec "$cid" sh -c "getent passwd '${login}' 2>/dev/null | cut -d: -f3 | head -n1" 2>/dev/null \
+        | tr -d '[:space:]')"
+    if [[ "$uid" =~ ^[0-9]+$ ]]; then
+        _STABILITY_CONTAINER_APP_UID[$cid]="$uid"
+        printf '%s' "$uid"
+        return 0
+    fi
+    echo "NA"
+}
+
 stability_count_artisan() {
     local cid="$1"
     local needle="$2"
-    local n
+    local n uid
     if [ ! -r "$STABILITY_COUNT_ARTISAN_SH" ]; then
         echo "NA"
         return 0
     fi
-    n="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
-        docker exec -i -e "STABILITY_ARTISAN_NEEDLE=${needle}" "$cid" sh -s <"$STABILITY_COUNT_ARTISAN_SH" 2>/dev/null || echo "ERR")"
+    uid="$(stability_container_app_uid "$cid")"
+    if [ "$uid" = NA ] || ! [[ "$uid" =~ ^[0-9]+$ ]]; then
+        echo "NA"
+        return 0
+    fi
+    local -a _stability_count_env=(-e "STABILITY_ARTISAN_NEEDLE=${needle}")
+    if [ -n "${STABILITY_DOCKER_PROC_ROOT:-}" ]; then
+        _stability_count_env+=(-e "STABILITY_PROC_ROOT=${STABILITY_DOCKER_PROC_ROOT}")
+    fi
+    # MSYS_NO_PATHCONV: Git Bash no Windows não reescreve -e STABILITY_PROC_ROOT=/tmp/...
+    n="$(MSYS_NO_PATHCONV=1 stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        docker exec -i -u "$uid" "${_stability_count_env[@]}" "$cid" sh -s <"$STABILITY_COUNT_ARTISAN_SH" 2>/dev/null || echo "ERR")"
     n="$(printf '%s' "$n" | tr -d '[:space:]')"
     if [ "$n" = ERR ] || [ "$n" = NA ] || ! [[ "$n" =~ ^[0-9]+$ ]]; then
         echo "NA"
@@ -640,6 +689,9 @@ stability_run_preflight() {
         echo "scheduler: FALHA — container ausente"
         return 1
     fi
+
+    app_uid="$(stability_container_app_uid "$sched_cid")"
+    echo "proc_count_uid=${app_uid} proc_count_user=${STABILITY_PROC_COUNT_USER}"
 
     sw="$(stability_count_artisan "$sched_cid" 'schedule:work')"
     sr="$(stability_count_artisan "$sched_cid" 'schedule:run')"

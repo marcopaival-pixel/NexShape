@@ -38,14 +38,18 @@ done
 
 # shellcheck source=docker/staging/scheduler-stability-lib.sh
 . "${REPO_ROOT}/docker/staging/scheduler-stability-lib.sh"
-if [ "$PREFLIGHT_ONLY" -eq 0 ]; then
+if [ "$PREFLIGHT_ONLY" -eq 1 ]; then
+  MODALITY=preflight
+  MODALITY_LABEL="pre-voo (sem cronometro prolongado)"
+  HOMOLOGATION_COMPLETE=0
+else
   stability_validate_args "$DURATION_MIN" "$INTERVAL_SEC"
-fi
-MODALITY="$STABILITY_RUN_MODALITY"
-MODALITY_LABEL="$(stability_modality_label_pt "$DURATION_MIN")"
-HOMOLOGATION_COMPLETE=0
-if [ "$MODALITY" = full ] && [ "$DURATION_MIN" -ge "$STABILITY_FULL_HOMOLOGATION_MIN_MIN" ]; then
-  HOMOLOGATION_COMPLETE=1
+  MODALITY="$STABILITY_RUN_MODALITY"
+  MODALITY_LABEL="$(stability_modality_label_pt "$DURATION_MIN")"
+  HOMOLOGATION_COMPLETE=0
+  if [ "$MODALITY" = full ] && [ "$DURATION_MIN" -ge "$STABILITY_FULL_HOMOLOGATION_MIN_MIN" ]; then
+    HOMOLOGATION_COMPLETE=1
+  fi
 fi
 
 ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-${REPO_ROOT}/docker/.env.staging}"
@@ -153,12 +157,20 @@ record_service_baseline() {
 echo -e "ts\tscheduler_cid\tscheduler_mem_mib\tscheduler_cpu_pct\tscheduler_pids\tscheduler_threads\tschedule_work\tschedule_run\tpulse_work\tpulse_containers\tunhealthy_services\tcollection_error\tcollection_fields_failed\tqueue_heartbeat_ts\thost_mem\trc_delta\toom_delta" >"$REPORT"
 
 {
-  echo "Coleta ${DURATION_MIN} min / ${INTERVAL_SEC}s → ${RUN_DIR}"
-  echo "modalidade=${MODALITY} (${MODALITY_LABEL})"
-  echo "homologacao_completa_equiv=${HOMOLOGATION_COMPLETE}"
+  if [ "$PREFLIGHT_ONLY" -eq 1 ]; then
+    echo "Pre-voo coleta (monitoramento prolongado nao iniciado) → ${RUN_DIR}"
+    echo "modalidade=preflight (${MODALITY_LABEL})"
+    echo "homologacao_completa_equiv=0"
+    echo "monitoramento_prolongado=nao_iniciado"
+  else
+    echo "Coleta ${DURATION_MIN} min / ${INTERVAL_SEC}s → ${RUN_DIR}"
+    echo "modalidade=${MODALITY} (${MODALITY_LABEL})"
+    echo "homologacao_completa_equiv=${HOMOLOGATION_COMPLETE}"
+  fi
   echo "Compose project: ${PROJECT}"
   echo "PULSE_INGEST_DRIVER=${PULSE_DRIVER}"
   echo "process_count_method=${STABILITY_PROCESS_COUNT_METHOD}"
+  echo "proc_count_user=${STABILITY_PROC_COUNT_USER}"
   echo "oom_baseline=${initial_oom}"
 } | tee -a "$SUMMARY_TXT"
 

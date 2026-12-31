@@ -61,10 +61,10 @@ sched_cid="$(docker run -d --init \
 
 if [ -n "$sched_cid" ]; then
   sleep 3
-  sw="$(docker exec -i -e STABILITY_ARTISAN_NEEDLE=schedule:work "$sched_cid" sh -s <"$COUNT_SH" 2>/dev/null | tr -d '[:space:]' || echo ERR)"
+  sw="$(stability_count_artisan "$sched_cid" schedule:work)"
   docker rm -f "$sched_cid" >/dev/null 2>&1 || true
   [ "$sw" = "1" ] || { echo "FATAL: schedule:work real esperado 1, obteve $sw"; exit 1; }
-  echo "OK schedule:work /proc real count=$sw"
+  echo "OK schedule:work /proc real count=$sw (proc_argv_exe_uid)"
 fi
 
 echo "==> queue:work reciclagem acelerada (--max-time=8)"
