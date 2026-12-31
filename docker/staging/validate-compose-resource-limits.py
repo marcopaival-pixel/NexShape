@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
 
-REQUIRED_SERVICES = ("scheduler", "queue", "php", "mysql", "redis")
+# Sete serviços da stack homolog (sem profile pulse).
+REQUIRED_SERVICES = ("web", "php", "queue", "scheduler", "reverb", "mysql", "redis")
 LIMIT_KEYS = ("memory", "cpus", "pids")
 
 
@@ -39,17 +39,10 @@ def main() -> None:
         _limits(svc) for name, svc in services.items() if name in REQUIRED_SERVICES and isinstance(svc, dict)
     )
     if not overlays_applied:
-        require = os.environ.get("NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS", "").strip().lower()
-        if require in ("1", "true", "yes"):
-            _fail(
-                "overlay resource-limits não presente na config mesclada "
-                "(inclua -f docker/compose.staging.resource-limits.yaml)"
-            )
-        print(
-            "SKIP: overlay resource-limits não presente "
-            "(fixture legado ou compose sem -f compose.staging.resource-limits.yaml)"
+        _fail(
+            "overlay resource-limits não presente na config mesclada "
+            "(inclua -f docker/compose.staging.resource-limits.yaml)"
         )
-        return
 
     for name in REQUIRED_SERVICES:
         svc = services.get(name)
