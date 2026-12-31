@@ -51,6 +51,8 @@ bash -n "${ROOT}/docker/staging/staging-proxy-network-reconcile.sh"
 bash -n "${ROOT}/docker/staging/staging-https-env-lib.sh"
 bash -n "${ROOT}/docker/staging/test-staging-resource-limits.sh"
 bash -n "${ROOT}/docker/staging/regenerate-compose-fixtures.sh"
+bash -n "${ROOT}/docker/staging/staging-compose-diagnose.sh"
+bash -n "${ROOT}/docker/staging/test-staging-compose-merge-negative.sh"
 bash -n "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-compose-merge.sh"
@@ -232,6 +234,9 @@ echo OK tags
 
 echo "==> ci synthetic env (provision/cleanup)"
 bash "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
+
+echo "==> compose merge negative (fixtures/diagnose)"
+bash "${ROOT}/docker/staging/test-staging-compose-merge-negative.sh"
 
 echo "==> compose merge (docker, se disponível)"
 export NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS=1
