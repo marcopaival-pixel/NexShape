@@ -107,13 +107,17 @@ bash docker/staging/validate-docker-hostconfig.sh "$SCHED" 64 512
 
 ## 5. Estabilidade 60 min (obrigatório)
 
+**PR #32 (scripts apenas):** não exige rebuild de `fc9d812` — actualizar scripts/admin na VPS com `git pull` no commit do PR e reexecutar o teste. A contagem `schedule:work` usa `/proc` (só o processo `php` real, não wrappers do entrypoint). Reinícios do serviço `queue` por `--max-time=3600` são classificados como reciclagem esperada quando há eventos `die`/`start`, exit 0, sem OOM e recuperação ≤120 s; caso contrário o veredito é FAIL ou INCONCLUSIVE.
+
 ```bash
+cd /caminho/NexShape
+git fetch origin && git checkout <SHA-PR-32>
 export NEXSHAPE_STABILITY_EVIDENCE=/root/nexshape-security/stability-scheduler-CODE_SHA
 bash docker/staging/test-scheduler-stability.sh 60 60
 echo $?   # deve ser 0
 ```
 
-Critérios automáticos: `report.txt`, `summary.json` e `samples.tsv` no directório de evidência.
+Critérios automáticos: `report.txt`, `summary.json`, `samples.tsv`, `docker-events.jsonl`, `health.jsonl`, `heartbeat.jsonl` e `restart-analysis.json` no directório de evidência.
 
 | Veredito | Exit | Significado |
 |----------|------|-------------|
@@ -122,7 +126,7 @@ Critérios automáticos: `report.txt`, `summary.json` e `samples.tsv` no direct�
 | INTERRUPTED | 2 | Teste interrompido — **nunca** aprovar |
 | INCONCLUSIVE | 3 | Coleta incompleta ou dmesg indisponível |
 
-Selftest local/CI: `bash docker/staging/test-scheduler-stability-selftest.sh`.
+Selftest local/CI: `bash docker/staging/test-scheduler-stability-selftest.sh` e `bash docker/staging/test-scheduler-stability-docker.sh` (Docker opcional).
 
 MySQL pós-OOM: `docs/incidents/MYSQL_POST_OOM_RECOVERY.md`.
 

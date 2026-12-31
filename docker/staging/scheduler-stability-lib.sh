@@ -17,8 +17,13 @@ STABILITY_SCHEDULE_RUN_PEAK_MAX="${STABILITY_SCHEDULE_RUN_PEAK_MAX:-3}"
 STABILITY_SCHEDULE_RUN_PEAK_MAX_SAMPLES="${STABILITY_SCHEDULE_RUN_PEAK_MAX_SAMPLES:-2}"
 STABILITY_SCHEDULE_WORK_EXACT="${STABILITY_SCHEDULE_WORK_EXACT:-1}"
 STABILITY_DOCKER_TIMEOUT_SEC="${STABILITY_DOCKER_TIMEOUT_SEC:-45}"
+STABILITY_QUEUE_RECOVERY_MAX_SEC="${STABILITY_QUEUE_RECOVERY_MAX_SEC:-120}"
 STABILITY_NETWORK_NAME="${STABILITY_NETWORK_NAME:-nexshape-staging-1-net}"
 STABILITY_REQUIRED_SERVICES=(web php queue scheduler reverb mysql redis)
+STABILITY_PROCESS_COUNT_METHOD="proc_argv_exe"
+_STABILITY_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STABILITY_COUNT_ARTISAN_SH="${STABILITY_COUNT_ARTISAN_SH:-${_STABILITY_LIB_DIR}/stability-count-artisan.sh}"
+STABILITY_THREAD_COUNT_SH="${STABILITY_THREAD_COUNT_SH:-${_STABILITY_LIB_DIR}/stability-thread-count.sh}"
 
 STABILITY_STATUS_PASS=0
 STABILITY_STATUS_FAIL=1
@@ -109,10 +114,30 @@ stability_count_artisan() {
     local cid="$1"
     local needle="$2"
     local n
-    n="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$cid" sh -c \
-        "ps -eo args= 2>/dev/null | grep -E '[p]hp artisan ${needle}' | wc -l" 2>/dev/null || echo "NA")"
+    if [ ! -r "$STABILITY_COUNT_ARTISAN_SH" ]; then
+        echo "NA"
+        return 0
+    fi
+    n="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        docker exec -i "$cid" sh -s "$needle" <"$STABILITY_COUNT_ARTISAN_SH" 2>/dev/null || echo "ERR")"
     n="$(printf '%s' "$n" | tr -d '[:space:]')"
-    if [ "$n" = NA ] || ! [[ "$n" =~ ^[0-9]+$ ]]; then
+    if [ "$n" = ERR ] || [ "$n" = NA ] || ! [[ "$n" =~ ^[0-9]+$ ]]; then
+        echo "NA"
+        return 0
+    fi
+    echo "$n"
+}
+
+stability_count_artisan_local() {
+    local needle="$1"
+    local n
+    if [ ! -x "$STABILITY_COUNT_ARTISAN_SH" ] && [ ! -r "$STABILITY_COUNT_ARTISAN_SH" ]; then
+        echo "NA"
+        return 0
+    fi
+    n="$(STABILITY_PROC_ROOT="${STABILITY_PROC_ROOT:-/proc}" sh "$STABILITY_COUNT_ARTISAN_SH" "$needle" 2>/dev/null || echo ERR)"
+    n="$(printf '%s' "$n" | tr -d '[:space:]')"
+    if [ "$n" = ERR ] || ! [[ "$n" =~ ^[0-9]+$ ]]; then
         echo "NA"
         return 0
     fi
@@ -121,14 +146,53 @@ stability_count_artisan() {
 
 stability_pids_in_container() {
     local cid="$1"
-    stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$cid" sh -c \
-        'ls -1 /proc 2>/dev/null | grep -E "^[0-9]+$" | wc -l' 2>/dev/null | tr -d '[:space:]' || echo "NA"
+    local n err
+    err=0
+    n="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$cid" sh -c \
+        'c=0; e=0; for d in /proc/[0-9]*; do
+          [ -d "$d" ] || continue
+          c=$((c+1))
+          [ -r "$d/status" ] || e=$((e+1))
+        done
+        if [ "$c" -eq 0 ]; then echo ERR; exit 0; fi
+        if [ "$e" -gt 0 ]; then echo ERR; exit 0; fi
+        echo "$c"' 2>/dev/null)" || err=1
+    n="$(printf '%s' "$n" | tr -d '[:space:]')"
+    if [ "$err" -ne 0 ] || [ "$n" = ERR ] || ! [[ "$n" =~ ^[0-9]+$ ]]; then
+        echo "NA"
+        return 0
+    fi
+    echo "$n"
 }
 
 stability_threads_in_container() {
     local cid="$1"
-    stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$cid" sh -c \
-        'ps -eLf 2>/dev/null | sed -n "2,$p" | wc -l' 2>/dev/null | tr -d '[:space:]' || echo "NA"
+    local n
+    if [ ! -r "$STABILITY_THREAD_COUNT_SH" ]; then
+        echo "NA"
+        return 0
+    fi
+    n="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        docker exec -i "$cid" sh -s <"$STABILITY_THREAD_COUNT_SH" 2>/dev/null || echo "ERR")"
+    n="$(printf '%s' "$n" | tr -d '[:space:]')"
+    if [ "$n" = ERR ] || ! [[ "$n" =~ ^[0-9]+$ ]]; then
+        echo "NA"
+        return 0
+    fi
+    echo "$n"
+}
+
+stability_normalize_health() {
+    local raw="${1:-}"
+    raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
+    case "$raw" in
+        healthy|"") printf 'healthy' ;;
+        starting*) printf 'starting' ;;
+        restarting*) printf 'restarting' ;;
+        unhealthy*) printf 'unhealthy' ;;
+        *exited*) printf 'exited' ;;
+        *) printf 'unknown' ;;
+    esac
 }
 
 stability_compose_service_id() {
@@ -192,6 +256,77 @@ stability_restart_count() {
     local cid="$1"
     stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
         docker inspect "$cid" --format '{{.RestartCount}}' 2>/dev/null || echo "NA"
+}
+
+stability_container_started_epoch() {
+    local cid="$1"
+    stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        docker inspect "$cid" --format '{{.State.StartedAt}}' 2>/dev/null \
+        | python3 -c 'import sys,datetime; s=sys.stdin.read().strip();
+s=s.replace("Z","+00:00");
+print(int(datetime.datetime.fromisoformat(s).timestamp()) if s else 0)' 2>/dev/null || echo "0"
+}
+
+stability_inspect_json() {
+    local cid="$1"
+    stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        docker inspect "$cid" 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(d[0] if d else {}))' 2>/dev/null
+}
+
+stability_queue_heartbeat_ts() {
+    local redis_cid="$1"
+    local password="${2:-}"
+    local raw
+    if [ -z "$redis_cid" ]; then
+        echo "NA"
+        return 0
+    fi
+    if [ -n "$password" ]; then
+        raw="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
+            redis-cli -a "$password" --no-auth-warning GET nexshape:worker:heartbeat:queue 2>/dev/null || echo "")"
+    else
+        raw="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
+            redis-cli GET nexshape:worker:heartbeat:queue 2>/dev/null || echo "")"
+    fi
+    raw="$(printf '%s' "$raw" | tr -d '[:space:]')"
+    if [ -z "$raw" ] || ! [[ "$raw" =~ ^[0-9]+$ ]]; then
+        echo "NA"
+        return 0
+    fi
+    echo "$raw"
+}
+
+stability_event_monitor_start() {
+    local project="$1"
+    local outfile="$2"
+    : >"$outfile"
+    docker events --format '{{json .}}' \
+        --filter "type=container" \
+        --filter "label=com.docker.compose.project=${project}" >>"$outfile" 2>/dev/null &
+    printf '%s' "$!"
+}
+
+stability_event_monitor_stop() {
+    local pid="${1:-}"
+    [ -z "$pid" ] && return 0
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+}
+
+stability_dedupe_reasons() {
+    local -n arr_ref="$1"
+    local -A seen=()
+    local -a out=()
+    local r
+    for r in "${arr_ref[@]}"; do
+        [ -n "$r" ] || continue
+        if [ -n "${seen[$r]:-}" ]; then
+            continue
+        fi
+        seen[$r]=1
+        out+=("$r")
+    done
+    arr_ref=("${out[@]}")
 }
 
 # Avalia critérios pós-coleta. Define STABILITY_VERDICT e STABILITY_VERDICT_CODE.
@@ -283,15 +418,30 @@ stability_finalize_verdict() {
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     fi
-    if [ "${STABILITY_EVAL_UNHEALTHY_MAX:-0}" -gt 0 ]; then
-        reasons_ref+=("serviços unhealthy máximo ${STABILITY_EVAL_UNHEALTHY_MAX}")
+    if [ "${STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES:-0}" -gt 0 ]; then
+        reasons_ref+=("falhas de saúde persistentes: ${STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
-    if [ "${STABILITY_EVAL_RESTART_DELTA:-0}" -gt 0 ]; then
-        reasons_ref+=("reinicializações inesperadas: +${STABILITY_EVAL_RESTART_DELTA}")
+    if [ "${STABILITY_EVAL_UNEXPECTED_RESTARTS:-0}" -gt 0 ]; then
+        reasons_ref+=("reinícios inesperados (incl. queue): ${STABILITY_EVAL_UNEXPECTED_RESTARTS}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
+    fi
+    if [ "${STABILITY_EVAL_UNKNOWN_RESTARTS:-0}" -gt 0 ]; then
+        reasons_ref+=("reinícios não classificados: ${STABILITY_EVAL_UNKNOWN_RESTARTS}")
+        STABILITY_VERDICT="INCONCLUSIVE"
+        STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
+    fi
+    if [ "${STABILITY_EVAL_EVENT_COLLECTION_ERRORS:-0}" -gt 0 ]; then
+        reasons_ref+=("erros na coleta de eventos Docker: ${STABILITY_EVAL_EVENT_COLLECTION_ERRORS}")
+        STABILITY_VERDICT="INCONCLUSIVE"
+        STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
+    fi
+    if [ "${STABILITY_EVAL_EVIDENCE_COMPLETE:-1}" -eq 0 ]; then
+        reasons_ref+=("evidência obrigatória incompleta (eventos/reinícios)")
+        STABILITY_VERDICT="INCONCLUSIVE"
+        STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     fi
     if [ "${STABILITY_EVAL_CONTAINER_REPLACEMENTS:-0}" -gt 0 ]; then
         reasons_ref+=("substituição inesperada de containers: ${STABILITY_EVAL_CONTAINER_REPLACEMENTS}")

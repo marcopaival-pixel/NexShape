@@ -19,10 +19,15 @@ OUT_DIR="${NEXSHAPE_STABILITY_EVIDENCE:-${REPO_ROOT}/NEXSHAPE_STABILITY_EVIDENCE
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_DIR="${OUT_DIR}/scheduler-stability-${STAMP}"
 REPORT="${RUN_DIR}/samples.tsv"
+HEALTH_JSONL="${RUN_DIR}/health.jsonl"
+HEARTBEAT_JSONL="${RUN_DIR}/heartbeat.jsonl"
+EVENTS_JSONL="${RUN_DIR}/docker-events.jsonl"
 SUMMARY_TXT="${RUN_DIR}/summary.txt"
 SUMMARY_JSON="${RUN_DIR}/summary.json"
 FINAL_TXT="${RUN_DIR}/report.txt"
 HOSTCONFIG_JSON="${RUN_DIR}/scheduler-hostconfig.json"
+QUEUE_INSPECT_JSON="${RUN_DIR}/queue-inspect-start.json"
+RESTART_ANALYSIS_JSON="${RUN_DIR}/restart-analysis.json"
 META_JSON="${RUN_DIR}/meta.json"
 
 # shellcheck source=docker/staging/staging-compose-lib.sh
@@ -43,22 +48,28 @@ fi
 
 mkdir -p "$RUN_DIR"
 : >"$SUMMARY_TXT"
+: >"$HEALTH_JSONL"
+: >"$HEARTBEAT_JSONL"
 
 PULSE_DRIVER="$(grep -E '^PULSE_INGEST_DRIVER=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\"' || true)"
 PULSE_DRIVER="${PULSE_DRIVER:-storage}"
 PULSE_DRIVER="${PULSE_DRIVER,,}"
+REDIS_PASSWORD="$(grep -E '^REDIS_PASSWORD=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\"' || true)"
 
 INTERRUPTED=0
-trap 'INTERRUPTED=1; echo "INTERRUPTED em $(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$SUMMARY_TXT"' INT TERM
+EVENT_MONITOR_PID=""
+trap 'INTERRUPTED=1; stability_event_monitor_stop "$EVENT_MONITOR_PID"; echo "INTERRUPTED em $(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$SUMMARY_TXT"' INT TERM
 
+started_epoch="$(date +%s)"
 initial_oom="$(stability_oom_baseline_count)"
 samples=0
+valid_samples=0
 collection_errors=0
+event_collection_errors=0
 fail_reasons=()
 
 declare -A INITIAL_CIDS=()
 declare -A INITIAL_RESTARTS=()
-declare -A INITIAL_LIMITS_OK=()
 
 container_replacements=0
 eval_schedule_work_min=-1
@@ -74,6 +85,15 @@ eval_pids_spike_samples=0
 eval_mem_spike_samples=0
 eval_mem_sustained_fail=0
 eval_restart_delta=0
+eval_queue_restart_delta=0
+eval_expected_recycles=0
+eval_unexpected_restarts=0
+eval_unknown_restarts=0
+eval_transient_health=0
+eval_persistent_health=0
+eval_queue_recovery_sec=""
+eval_queue_hb_gap_sec=""
+eval_evidence_complete=1
 eval_limits_ok=1
 eval_network_ok=1
 
@@ -94,16 +114,29 @@ record_service_baseline() {
   done
 }
 
-echo -e "ts\tscheduler_cid\tscheduler_mem_mib\tscheduler_cpu_pct\tscheduler_pids\tscheduler_threads\tschedule_work\tschedule_run\tpulse_work\tpulse_containers\tunhealthy_services\tcollection_error\thost_mem\trc_delta\toom_delta" >"$REPORT"
+echo -e "ts\tscheduler_cid\tscheduler_mem_mib\tscheduler_cpu_pct\tscheduler_pids\tscheduler_threads\tschedule_work\tschedule_run\tpulse_work\tpulse_containers\tunhealthy_services\tcollection_error\tqueue_heartbeat_ts\thost_mem\trc_delta\toom_delta" >"$REPORT"
 
 {
   echo "Coleta ${DURATION_MIN} min / ${INTERVAL_SEC}s → ${RUN_DIR}"
   echo "Compose project: ${PROJECT}"
   echo "PULSE_INGEST_DRIVER=${PULSE_DRIVER}"
+  echo "process_count_method=${STABILITY_PROCESS_COUNT_METHOD}"
   echo "oom_baseline=${initial_oom}"
 } | tee -a "$SUMMARY_TXT"
 
 record_service_baseline
+EVENT_MONITOR_PID="$(stability_event_monitor_start "$PROJECT" "$EVENTS_JSONL")"
+
+queue_cid_start="${INITIAL_CIDS[queue]:-}"
+if [ -n "$queue_cid_start" ]; then
+  stability_inspect_json "$queue_cid_start" >"$QUEUE_INSPECT_JSON" 2>/dev/null || {
+    event_collection_errors=$((event_collection_errors + 1))
+    eval_evidence_complete=0
+  }
+else
+  event_collection_errors=$((event_collection_errors + 1))
+  eval_evidence_complete=0
+fi
 
 sched_cid="$(stability_compose_service_id COMPOSE scheduler)"
 if [ -n "$sched_cid" ]; then
@@ -126,11 +159,16 @@ if ! stability_verify_backend_internal >>"$SUMMARY_TXT" 2>&1; then
   eval_network_ok=0
 fi
 
+redis_cid="$(stability_compose_service_id COMPOSE redis)"
+queue_started_start=0
+if [ -n "$queue_cid_start" ]; then
+  queue_started_start="$(stability_container_started_epoch "$queue_cid_start")"
+fi
+
 end_epoch=$(( $(date +%s) + DURATION_MIN * 60 ))
 
 collect_sample() {
-  local ts cid mem cpu pids threads sw sr pw pulse_n unhealthy host_mem oom_d coll_err sched_health
-  local -a health_lines=()
+  local ts cid mem cpu pids threads sw sr pw pulse_n unhealthy host_mem oom_d coll_err sched_health q_hb
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   coll_err=0
 
@@ -138,7 +176,7 @@ collect_sample() {
   if [ -z "$cid" ]; then
     fail_reasons+=("scheduler container ausente em ${ts}")
     coll_err=1
-    echo -e "${ts}\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t1\tNA\tNA\tNA" >>"$REPORT"
+    echo -e "${ts}\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t1\tNA\tNA\t0\tNA" >>"$REPORT"
     collection_errors=$((collection_errors + 1))
     samples=$((samples + 1))
     return
@@ -158,6 +196,7 @@ collect_sample() {
   pw="$(stability_count_artisan "$cid" 'pulse:work')"
   pulse_n="$(stability_pulse_container_count "$PROJECT")"
   host_mem="$(stability_host_mem_snapshot)"
+  q_hb="$(stability_queue_heartbeat_ts "$redis_cid" "$REDIS_PASSWORD")"
 
   for v in mem cpu pids threads sw sr pw; do
     if [ "${!v}" = NA ]; then
@@ -167,26 +206,47 @@ collect_sample() {
 
   unhealthy=0
   sched_health="healthy"
+  local -A svc_health=()
   while IFS=$'\t' read -r svc h st; do
     [ -z "${svc:-}" ] && continue
-    case "${h,,}" in
-      healthy|"") ;;
+    norm="$(stability_normalize_health "$h")"
+    svc_health[$svc]="$norm"
+    case "$norm" in
+      healthy) ;;
       *)
         unhealthy=$((unhealthy + 1))
-        [ "$svc" = scheduler ] && sched_health="$h"
+        [ "$svc" = scheduler ] && sched_health="$norm"
         ;;
     esac
   done < <(stability_service_health_rows COMPOSE)
 
+  health_args=()
+  for k in "${!svc_health[@]}"; do
+    health_args+=("${k}=${svc_health[$k]}")
+  done
+  python3 -c "import json,sys
+ts, path = sys.argv[1], sys.argv[2]
+services = {}
+for part in sys.argv[3:]:
+    if '=' in part:
+        k, v = part.split('=', 1)
+        services[k] = v
+with open(path, 'a', encoding='utf-8') as f:
+    f.write(json.dumps({'ts': ts, 'services': services}) + '\n')
+" "$ts" "$HEALTH_JSONL" "${health_args[@]}" 2>/dev/null || coll_err=1
+
+  printf '{"ts":"%s","queue_ts":"%s"}\n' "$ts" "$q_hb" >>"$HEARTBEAT_JSONL"
+
   oom_d="$(stability_oom_delta "$initial_oom")"
 
-  echo -e "${ts}\t${cid}\t${mem}\t${cpu}\t${pids}\t${threads}\t${sw}\t${sr}\t${pw}\t${pulse_n}\t${unhealthy}\t${coll_err}\t${host_mem}\t0\t${oom_d}" >>"$REPORT"
+  echo -e "${ts}\t${cid}\t${mem}\t${cpu}\t${pids}\t${threads}\t${sw}\t${sr}\t${pw}\t${pulse_n}\t${unhealthy}\t${coll_err}\t${q_hb}\t${host_mem}\t0\t${oom_d}" >>"$REPORT"
 
   if [ "$coll_err" -eq 1 ]; then
     collection_errors=$((collection_errors + 1))
+  else
+    valid_samples=$((valid_samples + 1))
   fi
 
-  # Métricas pós warm-up
   if [ "$samples" -ge "$STABILITY_WARMUP_SAMPLES" ]; then
     [ "$sched_health" != "healthy" ] && eval_scheduler_unhealthy=$((eval_scheduler_unhealthy + 1))
 
@@ -224,7 +284,6 @@ collect_sample() {
       fi
     fi
   else
-    # Durante warm-up ainda rastrear schedule:work
     if [ "$sw" != NA ]; then
       if [ "$eval_schedule_work_min" -lt 0 ] || [ "$sw" -lt "$eval_schedule_work_min" ]; then
         eval_schedule_work_min=$sw
@@ -243,15 +302,24 @@ while [ "$(date +%s)" -lt "$end_epoch" ] && [ "$INTERRUPTED" -eq 0 ]; do
   sleep "$INTERVAL_SEC"
 done
 
-# Reinicializações
+stability_event_monitor_stop "$EVENT_MONITOR_PID"
+EVENT_MONITOR_PID=""
+
+finished_epoch="$(date +%s)"
+effective_duration_sec=$((finished_epoch - started_epoch))
+
 for svc in "${STABILITY_REQUIRED_SERVICES[@]}"; do
   local_cid="$(stability_compose_service_id COMPOSE "$svc")"
   [ -z "$local_cid" ] && continue
   rest_now="$(stability_restart_count "$local_cid")"
   rest_base="${INITIAL_RESTARTS[$svc]:-0}"
   if [[ "$rest_now" =~ ^[0-9]+$ ]] && [[ "$rest_base" =~ ^[0-9]+$ ]]; then
-  if [ "$rest_now" -gt "$rest_base" ]; then
-      eval_restart_delta=$((eval_restart_delta + rest_now - rest_base))
+    if [ "$rest_now" -gt "$rest_base" ]; then
+      delta=$((rest_now - rest_base))
+      eval_restart_delta=$((eval_restart_delta + delta))
+      if [ "$svc" = queue ]; then
+        eval_queue_restart_delta=$delta
+      fi
     fi
   fi
   if [ -n "${INITIAL_CIDS[$svc]:-}" ] && [ "$local_cid" != "${INITIAL_CIDS[$svc]}" ]; then
@@ -260,6 +328,55 @@ for svc in "${STABILITY_REQUIRED_SERVICES[@]}"; do
 done
 
 final_oom_d="$(stability_oom_delta "$initial_oom")"
+
+if [ ! -s "$EVENTS_JSONL" ] && [ "$eval_queue_restart_delta" -gt 0 ]; then
+  event_collection_errors=$((event_collection_errors + 1))
+  eval_evidence_complete=0
+fi
+
+analysis_json="$(PYTHONPATH="${REPO_ROOT}/docker/staging" python3 "${REPO_ROOT}/docker/staging/stability_analyze_run.py" \
+  --events "$EVENTS_JSONL" \
+  --health "$HEALTH_JSONL" \
+  --heartbeat "$HEARTBEAT_JSONL" \
+  --queue-inspect "$QUEUE_INSPECT_JSON" \
+  --queue-ids "${INITIAL_CIDS[queue]:-}" \
+  --queue-started "$queue_started_start" \
+  --oom-delta "${final_oom_d}" \
+  --restart-delta-queue "$eval_queue_restart_delta" \
+  --max-recovery "$STABILITY_QUEUE_RECOVERY_MAX_SEC" 2>>"$SUMMARY_TXT")" || {
+  event_collection_errors=$((event_collection_errors + 1))
+  eval_evidence_complete=0
+  analysis_json='{}'
+}
+
+printf '%s\n' "$analysis_json" >"$RESTART_ANALYSIS_JSON"
+
+eval_expected_recycles="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("expected_recycles",0))' 2>/dev/null || echo 0)"
+eval_unexpected_restarts="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("unexpected_restarts",0))' 2>/dev/null || echo 0)"
+eval_unknown_restarts="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("unknown_restarts",0))' 2>/dev/null || echo 0)"
+eval_transient_health="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("transient_health_events",0))' 2>/dev/null || echo 0)"
+eval_persistent_health="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("persistent_health_failures",0))' 2>/dev/null || echo 0)"
+eval_queue_recovery_sec="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); v=d.get("queue_recovery_seconds"); print("" if v is None else v)' 2>/dev/null || echo "")"
+eval_queue_hb_gap_sec="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); v=d.get("queue_heartbeat_gap_seconds"); print("" if v is None else v)' 2>/dev/null || echo "")"
+if printf '%s' "$analysis_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("evidence_complete",True) else 1)' 2>/dev/null; then
+  :
+else
+  eval_evidence_complete=0
+fi
+
+# Reinícios não fila: contam como inesperados
+for svc in "${STABILITY_REQUIRED_SERVICES[@]}"; do
+  [ "$svc" = queue ] && continue
+  local_cid="$(stability_compose_service_id COMPOSE "$svc")"
+  [ -z "$local_cid" ] && continue
+  rest_now="$(stability_restart_count "$local_cid")"
+  rest_base="${INITIAL_RESTARTS[$svc]:-0}"
+  if [[ "$rest_now" =~ ^[0-9]+$ ]] && [[ "$rest_base" =~ ^[0-9]+$ ]]; then
+    if [ "$rest_now" -gt "$rest_base" ]; then
+      eval_unexpected_restarts=$((eval_unexpected_restarts + rest_now - rest_base))
+    fi
+  fi
+done
 
 STABILITY_EVAL_MEM_SPIKE_SAMPLES=$eval_mem_spike_samples
 STABILITY_EVAL_MEM_SUSTAINED_FAIL=$eval_mem_sustained_fail
@@ -278,14 +395,79 @@ STABILITY_EVAL_CONTAINER_REPLACEMENTS=$container_replacements
 STABILITY_EVAL_SCHEDULER_UNHEALTHY=$eval_scheduler_unhealthy
 STABILITY_EVAL_LIMITS_OK=$eval_limits_ok
 STABILITY_EVAL_NETWORK_OK=$eval_network_ok
+STABILITY_EVAL_EXPECTED_RECYCLES=$eval_expected_recycles
+STABILITY_EVAL_UNEXPECTED_RESTARTS=$eval_unexpected_restarts
+STABILITY_EVAL_UNKNOWN_RESTARTS=$eval_unknown_restarts
+STABILITY_EVAL_TRANSIENT_HEALTH_EVENTS=$eval_transient_health
+STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES=$eval_persistent_health
+STABILITY_EVAL_EVENT_COLLECTION_ERRORS=$event_collection_errors
+STABILITY_EVAL_EVIDENCE_COMPLETE=$eval_evidence_complete
 
 stability_finalize_verdict "$PULSE_DRIVER" "$samples" "$collection_errors" "$INTERRUPTED" fail_reasons
+stability_dedupe_reasons fail_reasons
+
+FAIL_REASONS_JSON="$(printf '%s\n' "${fail_reasons[@]}" | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
+export STABILITY_VERDICT STABILITY_VERDICT_CODE FAIL_REASONS_JSON
+
+python3 -c "import json, os
+meta = {
+    'started_epoch': int('${started_epoch}'),
+    'finished_epoch': int('${finished_epoch}'),
+    'effective_duration_sec': int('${effective_duration_sec}'),
+    'valid_samples': int('${valid_samples}'),
+    'samples': int('${samples}'),
+    'process_count_method': '${STABILITY_PROCESS_COUNT_METHOD}',
+    'queue_recovery_max_sec': int('${STABILITY_QUEUE_RECOVERY_MAX_SEC}'),
+}
+with open('${META_JSON}', 'w', encoding='utf-8') as f:
+    json.dump(meta, f, indent=2)
+qrec = '${eval_queue_recovery_sec}'
+qhb = '${eval_queue_hb_gap_sec}'
+restart = json.load(open('${RESTART_ANALYSIS_JSON}', encoding='utf-8'))
+summary = {
+    'verdict': os.environ['STABILITY_VERDICT'],
+    'exit_code': int(os.environ['STABILITY_VERDICT_CODE']),
+    'samples': int('${samples}'),
+    'valid_samples': int('${valid_samples}'),
+    'effective_duration_sec': int('${effective_duration_sec}'),
+    'collection_errors': int('${collection_errors}'),
+    'event_collection_errors': int('${event_collection_errors}'),
+    'process_count_method': '${STABILITY_PROCESS_COUNT_METHOD}',
+    'pulse_ingest_driver': '${PULSE_DRIVER}',
+    'container_replacements': int('${container_replacements}'),
+    'expected_recycles': int('${eval_expected_recycles}'),
+    'unexpected_restarts': int('${eval_unexpected_restarts}'),
+    'unknown_restarts': int('${eval_unknown_restarts}'),
+    'queue_recovery_seconds': float(qrec) if qrec else None,
+    'queue_heartbeat_gap_seconds': float(qhb) if qhb else None,
+    'transient_health_events': int('${eval_transient_health}'),
+    'persistent_health_failures': int('${eval_persistent_health}'),
+    'metrics': {
+        'schedule_work_min': int('${eval_schedule_work_min}'),
+        'schedule_work_max': int('${eval_schedule_work_max}'),
+        'schedule_run_peak': int('${eval_schedule_run_peak}'),
+        'pulse_work_max': int('${eval_pulse_work_max}'),
+        'scheduler_pids_max': int('${eval_pids_hard_max}'),
+        'oom_delta': '${final_oom_d}',
+        'restart_delta': int('${eval_restart_delta}'),
+        'unhealthy_services_max': int('${eval_unhealthy_max}'),
+    },
+    'fail_reasons': json.loads(os.environ['FAIL_REASONS_JSON']),
+    'restart_analysis': restart,
+}
+with open('${SUMMARY_JSON}', 'w', encoding='utf-8') as f:
+    json.dump(summary, f, indent=2)
+"
 
 {
   echo "verdict=${STABILITY_VERDICT}"
   echo "exit_code=${STABILITY_VERDICT_CODE}"
   echo "samples=${samples}"
+  echo "valid_samples=${valid_samples}"
+  echo "effective_duration_sec=${effective_duration_sec}"
   echo "collection_errors=${collection_errors}"
+  echo "event_collection_errors=${event_collection_errors}"
+  echo "process_count_method=${STABILITY_PROCESS_COUNT_METHOD}"
   echo "schedule_work_min=${eval_schedule_work_min}"
   echo "schedule_work_max=${eval_schedule_work_max}"
   echo "schedule_run_peak=${eval_schedule_run_peak}"
@@ -293,54 +475,33 @@ stability_finalize_verdict "$PULSE_DRIVER" "$samples" "$collection_errors" "$INT
   echo "pids_hard_max=${eval_pids_hard_max}"
   echo "oom_delta=${final_oom_d}"
   echo "restart_delta=${eval_restart_delta}"
+  echo "expected_recycles=${eval_expected_recycles}"
+  echo "unexpected_restarts=${eval_unexpected_restarts}"
+  echo "unknown_restarts=${eval_unknown_restarts}"
+  echo "queue_recovery_seconds=${eval_queue_recovery_sec:-NA}"
+  echo "queue_heartbeat_gap_seconds=${eval_queue_hb_gap_sec:-NA}"
+  echo "transient_health_events=${eval_transient_health}"
+  echo "persistent_health_failures=${eval_persistent_health}"
   echo "container_replacements=${container_replacements}"
 } >>"$SUMMARY_TXT"
-
-FAIL_REASONS_JSON="$(printf '%s\n' "${fail_reasons[@]}" | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
-export STABILITY_VERDICT STABILITY_VERDICT_CODE PULSE_DRIVER samples collection_errors
-export eval_schedule_work_min eval_schedule_work_max eval_schedule_run_peak eval_pulse_work_max
-export eval_pids_hard_max final_oom_d eval_restart_delta FAIL_REASONS_JSON container_replacements
-python3 - "$SUMMARY_JSON" <<'PY' || collection_errors=$((collection_errors + 1))
-import json, os, sys
-path = sys.argv[1]
-data = {
-    "verdict": os.environ["STABILITY_VERDICT"],
-    "exit_code": int(os.environ["STABILITY_VERDICT_CODE"]),
-    "samples": int(os.environ["samples"]),
-    "collection_errors": int(os.environ["collection_errors"]),
-    "pulse_ingest_driver": os.environ["PULSE_DRIVER"],
-    "container_replacements": int(os.environ["container_replacements"]),
-    "metrics": {
-        "schedule_work_min": int(os.environ["eval_schedule_work_min"]),
-        "schedule_work_max": int(os.environ["eval_schedule_work_max"]),
-        "schedule_run_peak": int(os.environ["eval_schedule_run_peak"]),
-        "pulse_work_max": int(os.environ["eval_pulse_work_max"]),
-        "scheduler_pids_max": int(os.environ["eval_pids_hard_max"]),
-        "oom_delta": os.environ["final_oom_d"],
-        "restart_delta": int(os.environ["eval_restart_delta"]),
-    },
-    "fail_reasons": json.loads(os.environ["FAIL_REASONS_JSON"]),
-}
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-PY
 
 {
   echo "=== Relatório estabilidade scheduler ==="
   echo "Veredito: ${STABILITY_VERDICT} (exit ${STABILITY_VERDICT_CODE})"
   echo "Diretório: ${RUN_DIR}"
-  echo "Amostras: ${samples} (warm-up ${STABILITY_WARMUP_SAMPLES})"
+  echo "Amostras: ${samples} (válidas ${valid_samples}, warm-up ${STABILITY_WARMUP_SAMPLES})"
+  echo "Duração efectiva: ${effective_duration_sec}s"
   echo "Pulse driver: ${PULSE_DRIVER}"
+  echo "Método contagem processos: ${STABILITY_PROCESS_COUNT_METHOD}"
+  echo "Reciclagens queue esperadas: ${eval_expected_recycles}"
+  echo "Reinícios inesperados: ${eval_unexpected_restarts}"
+  echo "Reinícios não classificados: ${eval_unknown_restarts}"
   if [ "${#fail_reasons[@]}" -gt 0 ]; then
     echo "Motivos:"
     printf ' - %s\n' "${fail_reasons[@]}"
+  elif [ "$STABILITY_VERDICT" = "PASS" ]; then
+    echo "PASS: critérios de estabilidade satisfeitos"
   fi
 } | tee "$FINAL_TXT" >>"$SUMMARY_TXT"
-
-if [ "${#fail_reasons[@]}" -gt 0 ]; then
-  printf ' - %s\n' "${fail_reasons[@]}" >>"$FINAL_TXT"
-elif [ "$STABILITY_VERDICT" = "PASS" ]; then
-  echo "PASS: critérios de estabilidade satisfeitos" | tee -a "$SUMMARY_TXT" >>"$FINAL_TXT"
-fi
 
 exit "$STABILITY_VERDICT_CODE"
