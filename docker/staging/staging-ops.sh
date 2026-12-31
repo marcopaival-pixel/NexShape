@@ -38,6 +38,8 @@ Comandos:
   rollback          Para containers; volumes só com confirmação explícita
   status            docker compose ps + health
   logs              tail php/web (opcional: serviço como 2º arg)
+  ingress-preflight Traefik/rede/proxy (staging-ingress.sh preflight)
+  ingress-pre-install  preflight + guards HTTPS (NEXSHAPE_STAGING_INGRESS=1)
 
 Variáveis:
   NEXSHAPE_STAGING_ENV_FILE     default: docker/.env.staging (caminho canónico obrigatório)
@@ -298,6 +300,17 @@ cmd_logs() {
     "${COMPOSE[@]}" logs -f --tail=100 "$svc"
 }
 
+cmd_ingress_preflight() {
+    export STAGING_COMPOSE_PROJECT_NAME="${STAGING_COMPOSE_PROJECT_NAME:-nexshape-staging-1}"
+    bash "${REPO_ROOT}/docker/staging/staging-ingress.sh" preflight
+}
+
+cmd_ingress_pre_install() {
+    export NEXSHAPE_STAGING_INGRESS=1
+    export STAGING_COMPOSE_PROJECT_NAME="${STAGING_COMPOSE_PROJECT_NAME:-nexshape-staging-1}"
+    bash "${REPO_ROOT}/docker/staging/staging-ingress.sh" pre-install
+}
+
 main() {
     cmd="${1:-}"
     case "$cmd" in
@@ -308,6 +321,8 @@ main() {
         rollback) cmd_rollback ;;
         status) cmd_status ;;
         logs) cmd_logs "${2:-php}" ;;
+        ingress-preflight) cmd_ingress_preflight ;;
+        ingress-pre-install) cmd_ingress_pre_install ;;
         -h|--help|help|"") usage ;;
         *) echo "comando desconhecido: $cmd" >&2; usage; exit 1 ;;
     esac

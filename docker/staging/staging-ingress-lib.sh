@@ -3,7 +3,8 @@
 
 INGRESS_NETWORK="${NEXSHAPE_STAGING_INGRESS_NETWORK:-nexshape-staging-1-ingress}"
 COOLIFY_PROXY_CONTAINER="${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-}"
-STAGING_PROJECT="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
+# ING-001: projeto Compose canónico — não depender de NEXSHAPE_STAGING_PROJECT no shell.
+STAGING_COMPOSE_PROJECT="${STAGING_COMPOSE_PROJECT_NAME:-nexshape-staging-1}"
 
 # Containers autorizados na rede ingress (suffix match no nome Docker).
 INGRESS_ALLOWED_SUFFIXES=(
@@ -15,6 +16,14 @@ INGRESS_ALLOWED_SUFFIXES=(
 
 ingress_discover_proxy_container() {
     local name
+    if [ -n "${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-}" ]; then
+        if docker ps --format '{{.Names}}' | grep -qx "$NEXSHAPE_COOLIFY_PROXY_CONTAINER"; then
+            echo "$NEXSHAPE_COOLIFY_PROXY_CONTAINER"
+            return 0
+        fi
+        echo "FATAL: NEXSHAPE_COOLIFY_PROXY_CONTAINER=${NEXSHAPE_COOLIFY_PROXY_CONTAINER} não está em execução" >&2
+        return 1
+    fi
     for name in coolify-proxy traefik; do
         if docker ps --format '{{.Names}}' | grep -qx "$name"; then
             echo "$name"
@@ -34,7 +43,7 @@ ingress_prepare_network() {
 }
 
 ingress_proxy_connected() {
-    local proxy="${COOLIFY_PROXY_CONTAINER:-}"
+    local proxy="${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-${COOLIFY_PROXY_CONTAINER:-}}"
     if [ -z "$proxy" ]; then
         proxy="$(ingress_discover_proxy_container || true)"
     fi
@@ -44,13 +53,15 @@ ingress_proxy_connected() {
 }
 
 ingress_connect_proxy() {
-    local proxy="${COOLIFY_PROXY_CONTAINER:-}"
+    local proxy="${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-${COOLIFY_PROXY_CONTAINER:-}}"
     if [ -z "$proxy" ]; then
         proxy="$(ingress_discover_proxy_container)" || {
             echo "FATAL: defina NEXSHAPE_COOLIFY_PROXY_CONTAINER" >&2
             return 1
         }
     fi
+    export NEXSHAPE_COOLIFY_PROXY_CONTAINER="$proxy"
+    COOLIFY_PROXY_CONTAINER="$proxy"
     ingress_prepare_network
     if ingress_proxy_connected; then
         echo "OK: $proxy já ligado"
@@ -61,7 +72,7 @@ ingress_connect_proxy() {
 }
 
 ingress_disconnect_proxy() {
-    local proxy="${COOLIFY_PROXY_CONTAINER:-}"
+    local proxy="${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-${COOLIFY_PROXY_CONTAINER:-}}"
     if [ -z "$proxy" ]; then
         proxy="$(ingress_discover_proxy_container || true)"
     fi
@@ -95,7 +106,7 @@ ingress_validate_network_members() {
     done
     # Staging web/reverb devem estar presentes quando stack ingress ativa
     local running
-    running="$(docker ps --format '{{.Names}}' | grep -E "^${STAGING_PROJECT}-(web|reverb)-" || true)"
+    running="$(docker ps --format '{{.Names}}' | grep -E "^${STAGING_COMPOSE_PROJECT}-(web|reverb)-" || true)"
     if [ -n "$running" ]; then
         for name in $running; do
             if ! echo "$ids" | grep -q "$name"; then
@@ -129,7 +140,7 @@ ingress_diagnose() {
             echo "Proxy↔ingress: DISCONNECTED (502 HTTPS provável)"
         fi
     fi
-    docker ps --filter "name=${STAGING_PROJECT}-" --format 'table {{.Names}}\t{{.Status}}' 2>/dev/null || true
+    docker ps --filter "name=${STAGING_COMPOSE_PROJECT}-" --format 'table {{.Names}}\t{{.Status}}' 2>/dev/null || true
     if [ -f "${NEXSHAPE_TRAEFIK_DYNAMIC_FILE:-/data/coolify/proxy/dynamic/nexshape-staging.yaml}" ]; then
         echo "Dynamic route: PRESENT"
     else

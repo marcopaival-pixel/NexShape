@@ -29,6 +29,8 @@ Comandos:
   diagnose                 Estado rede/proxy/rota dinâmica
   ensure-proxy-network     Alias: connect-proxy + validate-network-members
   reconcile-proxy          Mesmo que staging-proxy-network-reconcile.sh
+  preflight                Template + rede + proxy + membros (sem install)
+  pre-install              preflight + validate-config (NEXSHAPE_STAGING_INGRESS=1)
 
 Persistência após recriação do coolify-proxy:
   cron: docker/staging/staging-proxy-network-reconcile.sh
@@ -80,9 +82,14 @@ cmd_rollback_traefik() {
 cmd_prepare_network() { ingress_prepare_network; }
 
 cmd_connect_proxy() {
-    [ -n "${COOLIFY_PROXY_CONTAINER:-}" ] || COOLIFY_PROXY_CONTAINER="$(ingress_discover_proxy_container || true)"
-    [ -n "${COOLIFY_PROXY_CONTAINER:-}" ] || { echo "FATAL: NEXSHAPE_COOLIFY_PROXY_CONTAINER" >&2; exit 1; }
-    export COOLIFY_PROXY_CONTAINER
+    if [ -z "${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-}${COOLIFY_PROXY_CONTAINER:-}" ]; then
+        NEXSHAPE_COOLIFY_PROXY_CONTAINER="$(ingress_discover_proxy_container || true)"
+    fi
+    [ -n "${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-}${COOLIFY_PROXY_CONTAINER:-}" ] \
+        || { echo "FATAL: NEXSHAPE_COOLIFY_PROXY_CONTAINER" >&2; exit 1; }
+    export NEXSHAPE_COOLIFY_PROXY_CONTAINER="${NEXSHAPE_COOLIFY_PROXY_CONTAINER:-$COOLIFY_PROXY_CONTAINER}"
+    export COOLIFY_PROXY_CONTAINER="$NEXSHAPE_COOLIFY_PROXY_CONTAINER"
+    export STAGING_COMPOSE_PROJECT_NAME="${STAGING_COMPOSE_PROJECT_NAME:-nexshape-staging-1}"
     ingress_connect_proxy
 }
 
@@ -93,6 +100,30 @@ cmd_ensure_proxy_network() { cmd_connect_proxy; ingress_validate_network_members
 
 cmd_reconcile_proxy() {
     bash "$(dirname "$0")/staging-proxy-network-reconcile.sh"
+}
+
+cmd_preflight() {
+    require_template
+    run_validator "$TEMPLATE"
+    ingress_prepare_network
+    cmd_connect_proxy
+    ingress_validate_network_members
+    ingress_diagnose
+    echo "OK: preflight ingress (rota Traefik ainda não instalada — use install quando aprovado)"
+}
+
+cmd_pre_install() {
+    export NEXSHAPE_STAGING_INGRESS=1
+    export STAGING_COMPOSE_PROJECT_NAME="${STAGING_COMPOSE_PROJECT_NAME:-nexshape-staging-1}"
+    cmd_preflight
+    ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-${REPO_ROOT}/docker/.env.staging}"
+    CANONICAL_ENV="${REPO_ROOT}/docker/.env.staging"
+    export ENV_FILE CANONICAL_ENV PROJECT_NAME="$STAGING_COMPOSE_PROJECT_NAME"
+    # shellcheck source=docker/staging/staging-guards.sh
+    . "$(dirname "$0")/staging-guards.sh"
+    staging_admin_entry_init
+    require_staging_guards || exit 1
+    echo "OK: pre-install (guards + compose ingress + env HTTPS)"
 }
 
 main() {
@@ -108,6 +139,8 @@ main() {
         diagnose) cmd_diagnose ;;
         ensure-proxy-network) cmd_ensure_proxy_network ;;
         reconcile-proxy) cmd_reconcile_proxy ;;
+        preflight) cmd_preflight ;;
+        pre-install) cmd_pre_install ;;
         ""|-h|--help) usage ;;
         *) echo "Comando desconhecido: $1" >&2; usage >&2; exit 1 ;;
     esac

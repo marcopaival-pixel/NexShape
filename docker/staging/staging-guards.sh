@@ -203,7 +203,7 @@ validate_trusted_proxies_staging() {
     if [ "${NEXSHAPE_STAGING_INGRESS:-}" != "1" ]; then
         return 0
     fi
-  local tp script_dir
+    local tp script_dir
     tp="$(env_var_from_file TRUSTED_PROXIES)"
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     if ! command -v python3 >/dev/null 2>&1; then
@@ -211,6 +211,10 @@ validate_trusted_proxies_staging() {
         return 1
     fi
     python3 "${script_dir}/validate-trusted-proxies.py" "${tp:-}" --ingress-required
+    # shellcheck source=docker/staging/staging-https-env-lib.sh
+    # shellcheck disable=SC1091
+    . "${script_dir}/staging-https-env-lib.sh"
+    validate_staging_https_env_file
 }
 
 validate_no_prod_integrations() {
