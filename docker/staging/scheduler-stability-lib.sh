@@ -4,8 +4,14 @@
 set -euo pipefail
 
 # --- Configuração (sobrescrevível via env antes do source) ---
-STABILITY_MIN_DURATION_MIN="${STABILITY_MIN_DURATION_MIN:-60}"
+STABILITY_FLOOR_DURATION_MIN="${STABILITY_FLOOR_DURATION_MIN:-5}"
+STABILITY_FULL_HOMOLOGATION_MIN_MIN="${STABILITY_FULL_HOMOLOGATION_MIN_MIN:-60}"
+# Alias legado: duração mínima para modalidade "full" / homologação completa.
+STABILITY_MIN_DURATION_MIN="${STABILITY_MIN_DURATION_MIN:-$STABILITY_FULL_HOMOLOGATION_MIN_MIN}"
 STABILITY_DEFAULT_INTERVAL_SEC="${STABILITY_DEFAULT_INTERVAL_SEC:-60}"
+STABILITY_RUN_DURATION_MIN="${STABILITY_RUN_DURATION_MIN:-60}"
+STABILITY_RUN_INTERVAL_SEC="${STABILITY_RUN_INTERVAL_SEC:-60}"
+STABILITY_RUN_MODALITY="${STABILITY_RUN_MODALITY:-full}"
 STABILITY_WARMUP_SAMPLES="${STABILITY_WARMUP_SAMPLES:-3}"
 STABILITY_SCHEDULER_MEM_MIB_MAX="${STABILITY_SCHEDULER_MEM_MIB_MAX:-400}"
 STABILITY_SCHEDULER_MEM_SPIKE_MIB="${STABILITY_SCHEDULER_MEM_SPIKE_MIB:-448}"
@@ -30,12 +36,59 @@ STABILITY_STATUS_FAIL=1
 STABILITY_STATUS_INTERRUPTED=2
 STABILITY_STATUS_INCONCLUSIVE=3
 
+stability_modality_from_duration() {
+    local duration_min="${1:?duration_min}"
+    if ! [[ "$duration_min" =~ ^[0-9]+$ ]]; then
+        printf 'invalid\n'
+        return 1
+    fi
+    if [ "$duration_min" -ge "$STABILITY_FULL_HOMOLOGATION_MIN_MIN" ]; then
+        printf 'full\n'
+    elif [ "$duration_min" -ge 30 ]; then
+        printf 'intermediate\n'
+    elif [ "$duration_min" -ge "$STABILITY_FLOOR_DURATION_MIN" ]; then
+        printf 'quick\n'
+    else
+        printf 'invalid\n'
+        return 1
+    fi
+    return 0
+}
+
+stability_modality_label_pt() {
+    case "$(stability_modality_from_duration "${1:?}")" in
+        quick) printf 'rapido (5–29 min)' ;;
+        intermediate) printf 'intermediario (30–59 min)' ;;
+        full) printf 'completo (>=60 min)' ;;
+        *) printf 'invalido' ;;
+    esac
+}
+
+stability_expected_sample_total() {
+    local duration_min="${1:?}"
+    local interval_sec="${2:?}"
+    echo $((duration_min * 60 / interval_sec))
+}
+
+stability_min_useful_samples() {
+    local duration_min="${1:?}"
+    local interval_sec="${2:?}"
+    local total min
+    total="$(stability_expected_sample_total "$duration_min" "$interval_sec")"
+    min=$((total - STABILITY_WARMUP_SAMPLES))
+    if [ "$min" -lt 1 ]; then
+        min=1
+    fi
+    echo "$min"
+}
+
 stability_validate_args() {
     local duration_min="${1:?duration_min}"
     local interval_sec="${2:?interval_sec}"
+    local expected_samples modality
 
-    if ! [[ "$duration_min" =~ ^[0-9]+$ ]] || [ "$duration_min" -lt "$STABILITY_MIN_DURATION_MIN" ]; then
-        echo "ERRO: duração mínima ${STABILITY_MIN_DURATION_MIN} minutos (recebido: ${duration_min})" >&2
+    if ! [[ "$duration_min" =~ ^[0-9]+$ ]] || [ "$duration_min" -lt "$STABILITY_FLOOR_DURATION_MIN" ]; then
+        echo "ERRO: duração mínima ${STABILITY_FLOOR_DURATION_MIN} minutos (recebido: ${duration_min})" >&2
         return 2
     fi
     if ! [[ "$interval_sec" =~ ^[0-9]+$ ]] || [ "$interval_sec" -lt 5 ]; then
@@ -45,10 +98,20 @@ stability_validate_args() {
     if [ "$interval_sec" -ne "$STABILITY_DEFAULT_INTERVAL_SEC" ]; then
         echo "AVISO: intervalo recomendado ${STABILITY_DEFAULT_INTERVAL_SEC} s (usando ${interval_sec})" >&2
     fi
-    local expected_samples=$((duration_min * 60 / interval_sec))
-    if [ "$expected_samples" -lt "$STABILITY_MIN_DURATION_MIN" ]; then
-        echo "ERRO: amostras esperadas (${expected_samples}) < mínimo homologação (${STABILITY_MIN_DURATION_MIN})" >&2
+    expected_samples="$(stability_expected_sample_total "$duration_min" "$interval_sec")"
+    if [ "$expected_samples" -lt 1 ]; then
+        echo "ERRO: combinação duração/intervalo gera zero amostras (${duration_min} min / ${interval_sec} s)" >&2
         return 2
+    fi
+    modality="$(stability_modality_from_duration "$duration_min")" || {
+        echo "ERRO: modalidade inválida para ${duration_min} min" >&2
+        return 2
+    }
+    STABILITY_RUN_DURATION_MIN="$duration_min"
+    STABILITY_RUN_INTERVAL_SEC="$interval_sec"
+    STABILITY_RUN_MODALITY="$modality"
+    if [ "$modality" != full ]; then
+        echo "AVISO: modalidade=${modality} (${duration_min} min) não equivale à homologação completa de ${STABILITY_FULL_HOMOLOGATION_MIN_MIN} min" >&2
     fi
     return 0
 }
@@ -348,11 +411,12 @@ stability_finalize_verdict() {
         return 0
     fi
 
-    local min_samples=$((STABILITY_MIN_DURATION_MIN - STABILITY_WARMUP_SAMPLES))
+    local min_samples
+    min_samples="$(stability_min_useful_samples "${STABILITY_RUN_DURATION_MIN}" "${STABILITY_RUN_INTERVAL_SEC}")"
     if [ "$samples" -lt "$min_samples" ]; then
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
-        reasons_ref+=("amostras insuficientes: ${samples} (mínimo útil ${min_samples} após warm-up)")
+        reasons_ref+=("amostras insuficientes: ${samples} (mínimo útil ${min_samples} para ${STABILITY_RUN_MODALITY}/${STABILITY_RUN_DURATION_MIN} min)")
     fi
     if [ "$collection_errors" -gt 0 ]; then
         STABILITY_VERDICT="INCONCLUSIVE"

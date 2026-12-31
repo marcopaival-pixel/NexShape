@@ -1,0 +1,2 @@
+{"Type":"container","Action":"die","id":"cidqueue1234abcd","time":3600.0,"Actor":{"Attributes":{"exitCode":"0"}}}
+{"Type":"container","Action":"start","id":"cidqueue1234abcd","time":3640.0}

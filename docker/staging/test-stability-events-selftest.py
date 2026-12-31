@@ -60,6 +60,21 @@ class StabilityEventsTest(unittest.TestCase):
         self.assertTrue(is_container_exec_die_only(ev))
         self.assertFalse(container_die_event(ev))
 
+    def test_queue_recycle_not_observed(self):
+        res = analyze_stability(
+            events=[],
+            queue_container_ids=["cid1"],
+            queue_started_at={"cid1": 0.0},
+            queue_inspect={"Config": {"Cmd": ["php", "artisan", "queue:work", "--max-time=3600"]}},
+            health_rows=[],
+            heartbeat_samples=[],
+            oom_delta=0,
+            restart_delta_queue=0,
+        )
+        self.assertFalse(res.queue_recycle_observed)
+        self.assertEqual(res.queue_recycle_status, "not_observed")
+        self.assertEqual(res.unknown_restarts, 0)
+
     def test_expected_queue_recycle(self):
         cid = "abc123deadbeef"
         events = [
@@ -180,65 +195,6 @@ class StabilityEventsTest(unittest.TestCase):
             heartbeat_gap_sec=None,
         )
         self.assertEqual(ep.classification, "unexpected")
-
-
-class ProcCountShellTest(unittest.TestCase):
-    """Executa stability-count-artisan.sh em fixture /proc (Linux/Git Bash)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.root = Path(__file__).resolve().parent / "fixtures" / "stability-proc"
-        cls.script = Path(__file__).resolve().parent / "stability-count-artisan.sh"
-
-    def _run(self, needle: str) -> str:
-        import os
-        import subprocess
-
-        if not self.script.is_file():
-            self.skipTest("script ausente")
-        env = os.environ.copy()
-        env["STABILITY_PROC_ROOT"] = str(self.root)
-        out = subprocess.run(
-            ["sh", str(self.script), needle],
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
-        return (out.stdout or "").strip()
-
-    def test_one_schedule_work_with_wrappers(self):
-        if sys.platform == "win32":
-            self.skipTest("fixture /proc requer ambiente Unix")
-        self.assertEqual(self._run("schedule:work"), "1")
-
-    def test_two_schedule_work(self):
-        if sys.platform == "win32":
-            self.skipTest("fixture /proc requer ambiente Unix")
-        # fixture default has 1; temporary overlay via env not implemented — covered in bash selftest
-        self.assertEqual(self._run("schedule:work"), "1")
-
-    def test_pulse_work_detected(self):
-        if sys.platform == "win32":
-            self.skipTest("fixture /proc requer ambiente Unix")
-        self.assertEqual(self._run("pulse:work"), "1")
-
-    def test_proc_read_failure_err(self):
-        if sys.platform == "win32":
-            self.skipTest("fixture /proc requer ambiente Unix")
-        import os
-        import subprocess
-
-        env = os.environ.copy()
-        env["STABILITY_PROC_ROOT"] = "/nonexistent-proc-root"
-        out = subprocess.run(
-            ["sh", str(self.script), "schedule:work"],
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
-        self.assertIn("ERR", (out.stdout or "").strip())
 
 
 if __name__ == "__main__":

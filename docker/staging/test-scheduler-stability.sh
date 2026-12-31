@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Teste de estabilidade do scheduler (VPS/lab) — mínimo 60 min, amostragem 60 s.
+# Teste de estabilidade do scheduler (VPS/lab).
+# Uso: test-scheduler-stability.sh [duracao_min=60] [intervalo_seg=60]
+# Modalidades: 5–29 min rápido | 30–59 intermediário | >=60 completo (homologação; padrão 60).
 # Exit: 0 PASS | 1 FAIL | 2 INTERRUPTED | 3 INCONCLUSIVE
 # Não faz deploy, prune nem altera volumes.
 set -euo pipefail
@@ -11,6 +13,12 @@ INTERVAL_SEC="${2:-60}"
 # shellcheck source=docker/staging/scheduler-stability-lib.sh
 . "${REPO_ROOT}/docker/staging/scheduler-stability-lib.sh"
 stability_validate_args "$DURATION_MIN" "$INTERVAL_SEC"
+MODALITY="$STABILITY_RUN_MODALITY"
+MODALITY_LABEL="$(stability_modality_label_pt "$DURATION_MIN")"
+HOMOLOGATION_COMPLETE=0
+if [ "$MODALITY" = full ] && [ "$DURATION_MIN" -ge "$STABILITY_FULL_HOMOLOGATION_MIN_MIN" ]; then
+  HOMOLOGATION_COMPLETE=1
+fi
 
 ENV_FILE="${NEXSHAPE_STAGING_ENV_FILE:-${REPO_ROOT}/docker/.env.staging}"
 STAGING_COMPOSE_PROJECT_NAME="${NEXSHAPE_STAGING_PROJECT:-nexshape-staging-1}"
@@ -118,6 +126,8 @@ echo -e "ts\tscheduler_cid\tscheduler_mem_mib\tscheduler_cpu_pct\tscheduler_pids
 
 {
   echo "Coleta ${DURATION_MIN} min / ${INTERVAL_SEC}s → ${RUN_DIR}"
+  echo "modalidade=${MODALITY} (${MODALITY_LABEL})"
+  echo "homologacao_completa_equiv=${HOMOLOGATION_COMPLETE}"
   echo "Compose project: ${PROJECT}"
   echo "PULSE_INGEST_DRIVER=${PULSE_DRIVER}"
   echo "process_count_method=${STABILITY_PROCESS_COUNT_METHOD}"
@@ -402,6 +412,10 @@ STABILITY_EVAL_TRANSIENT_HEALTH_EVENTS=$eval_transient_health
 STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES=$eval_persistent_health
 STABILITY_EVAL_EVENT_COLLECTION_ERRORS=$event_collection_errors
 STABILITY_EVAL_EVIDENCE_COMPLETE=$eval_evidence_complete
+STABILITY_EVAL_HOMOLOGATION_COMPLETE=$HOMOLOGATION_COMPLETE
+
+eval_queue_recycle_observed="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; print(1 if json.load(sys.stdin).get("queue_recycle_observed") else 0)' 2>/dev/null || echo 0)"
+eval_queue_recycle_status="$(printf '%s' "$analysis_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("queue_recycle_status","not_observed"))' 2>/dev/null || echo not_observed)"
 
 stability_finalize_verdict "$PULSE_DRIVER" "$samples" "$collection_errors" "$INTERRUPTED" fail_reasons
 stability_dedupe_reasons fail_reasons
@@ -414,6 +428,11 @@ meta = {
     'started_epoch': int('${started_epoch}'),
     'finished_epoch': int('${finished_epoch}'),
     'effective_duration_sec': int('${effective_duration_sec}'),
+    'duration_min_requested': int('${DURATION_MIN}'),
+    'interval_sec': int('${INTERVAL_SEC}'),
+    'modality': '${MODALITY}',
+    'modality_label': '${MODALITY_LABEL}',
+    'homologation_complete_equivalent': bool(int('${HOMOLOGATION_COMPLETE}')),
     'valid_samples': int('${valid_samples}'),
     'samples': int('${samples}'),
     'process_count_method': '${STABILITY_PROCESS_COUNT_METHOD}',
@@ -427,9 +446,16 @@ restart = json.load(open('${RESTART_ANALYSIS_JSON}', encoding='utf-8'))
 summary = {
     'verdict': os.environ['STABILITY_VERDICT'],
     'exit_code': int(os.environ['STABILITY_VERDICT_CODE']),
+    'duration_min_requested': int('${DURATION_MIN}'),
+    'interval_sec': int('${INTERVAL_SEC}'),
+    'modality': '${MODALITY}',
+    'modality_label': '${MODALITY_LABEL}',
+    'homologation_complete_equivalent': bool(int('${HOMOLOGATION_COMPLETE}')),
     'samples': int('${samples}'),
     'valid_samples': int('${valid_samples}'),
     'effective_duration_sec': int('${effective_duration_sec}'),
+    'queue_recycle_observed': bool(int('${eval_queue_recycle_observed}')),
+    'queue_recycle_status': '${eval_queue_recycle_status}',
     'collection_errors': int('${collection_errors}'),
     'event_collection_errors': int('${event_collection_errors}'),
     'process_count_method': '${STABILITY_PROCESS_COUNT_METHOD}',
@@ -488,9 +514,12 @@ with open('${SUMMARY_JSON}', 'w', encoding='utf-8') as f:
 {
   echo "=== Relatório estabilidade scheduler ==="
   echo "Veredito: ${STABILITY_VERDICT} (exit ${STABILITY_VERDICT_CODE})"
+  echo "Modalidade: ${MODALITY} (${MODALITY_LABEL})"
+  echo "Duração pedida: ${DURATION_MIN} min (efectiva ${effective_duration_sec}s)"
+  echo "Homologação completa (>=${STABILITY_FULL_HOMOLOGATION_MIN_MIN} min): ${HOMOLOGATION_COMPLETE}"
+  echo "Reciclagem queue: ${eval_queue_recycle_status} (observada=${eval_queue_recycle_observed})"
   echo "Diretório: ${RUN_DIR}"
   echo "Amostras: ${samples} (válidas ${valid_samples}, warm-up ${STABILITY_WARMUP_SAMPLES})"
-  echo "Duração efectiva: ${effective_duration_sec}s"
   echo "Pulse driver: ${PULSE_DRIVER}"
   echo "Método contagem processos: ${STABILITY_PROCESS_COUNT_METHOD}"
   echo "Reciclagens queue esperadas: ${eval_expected_recycles}"
@@ -501,6 +530,9 @@ with open('${SUMMARY_JSON}', 'w', encoding='utf-8') as f:
     printf ' - %s\n' "${fail_reasons[@]}"
   elif [ "$STABILITY_VERDICT" = "PASS" ]; then
     echo "PASS: critérios de estabilidade satisfeitos"
+  fi
+  if [ "$HOMOLOGATION_COMPLETE" -eq 0 ]; then
+    echo "NOTA: este run (${MODALITY}, ${DURATION_MIN} min) não substitui homologação completa (>=${STABILITY_FULL_HOMOLOGATION_MIN_MIN} min)."
   fi
 } | tee "$FINAL_TXT" >>"$SUMMARY_TXT"
 

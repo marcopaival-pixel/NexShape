@@ -22,10 +22,17 @@ expect_rc() {
 }
 
 echo "==> validate_args"
-expect_rc 2 stability_validate_args 59 60
+expect_rc 2 stability_validate_args 4 60
 expect_rc 2 stability_validate_args 60 4
+expect_rc 0 stability_validate_args 5 60
+expect_rc 0 stability_validate_args 30 60
 expect_rc 0 stability_validate_args 60 60
 expect_rc 0 stability_validate_args 120 60
+[ "$(stability_modality_from_duration 5)" = quick ] || fail "modality 5"
+[ "$(stability_modality_from_duration 30)" = intermediate ] || fail "modality 30"
+[ "$(stability_modality_from_duration 60)" = full ] || fail "modality 60"
+[ "$(stability_min_useful_samples 5 60)" -eq 2 ] || fail "min samples 5min"
+[ "$(stability_min_useful_samples 60 60)" -eq 57 ] || fail "min samples 60min"
 echo OK validate_args
 
 echo "==> mem spike / sustained"
@@ -41,19 +48,55 @@ stability_selftest_eval_mem 300 300 410 390 395
 [ "$STABILITY_EVAL_MEM_SUSTAINED_FAIL" -eq 0 ] || fail "no sustained"
 echo OK mem
 
-echo "==> proc count fixture"
-bash "${ROOT}/docker/staging/fixtures/stability-proc/build-fixture.sh"
-export STABILITY_PROC_ROOT="${ROOT}/docker/staging/fixtures/stability-proc"
-if command -v php >/dev/null 2>&1; then
-  n="$(stability_count_artisan_local schedule:work)"
-  [ "$n" = "2" ] || fail "schedule:work fixture esperado 2, obteve $n"
-  pw="$(stability_count_artisan_local pulse:work)"
-  [ "$pw" = "1" ] || fail "pulse:work esperado 1, obteve $pw"
-  threads=$(STABILITY_PROC_ROOT="$STABILITY_PROC_ROOT" sh "${ROOT}/docker/staging/stability-thread-count.sh" | tr -d '[:space:]')
-  [ "$threads" = "7" ] || fail "threads esperado 7 (sh+3 php), obteve $threads"
-else
-  echo "SKIP proc exe (php bin ausente no host)"
-fi
+echo "==> proc count fixture (dash/busybox + /proc simulado)"
+FIX="${ROOT}/docker/staging/fixtures/stability-proc"
+SCEN="${ROOT}/docker/staging/fixtures/stability-proc/build-scenario.sh"
+COUNT_SH="${ROOT}/docker/staging/stability-count-artisan.sh"
+
+proc_count() {
+  STABILITY_PROC_ROOT="$1" sh "$COUNT_SH" "$2" | tr -d '[:space:]'
+}
+
+bash "${FIX}/build-fixture.sh"
+export STABILITY_PROC_ROOT="${FIX}"
+n="$(proc_count "$FIX" schedule:work)"
+[ "$n" = "2" ] || fail "fixture base schedule:work esperado 2, obteve $n"
+pw="$(proc_count "$FIX" pulse:work)"
+[ "$pw" = "1" ] || fail "pulse:work esperado 1, obteve $pw"
+sr="$(proc_count "$FIX" schedule:run)"
+[ "$sr" = "0" ] || fail "schedule:run esperado 0 na fixture base, obteve $sr"
+
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+
+bash "$SCEN" "$tmpdir/one" one-work
+[ "$(proc_count "$tmpdir/one" schedule:work)" = "1" ] || fail "one-work"
+
+bash "$SCEN" "$tmpdir/two" two-work
+[ "$(proc_count "$tmpdir/two" schedule:work)" = "2" ] || fail "two-work"
+
+bash "$SCEN" "$tmpdir/wrap" wrappers-only
+[ "$(proc_count "$tmpdir/wrap" schedule:work)" = "0" ] || fail "wrappers-only"
+
+bash "$SCEN" "$tmpdir/abs" abs-paths
+[ "$(proc_count "$tmpdir/abs" schedule:work)" = "1" ] || fail "abs-paths"
+
+bash "$SCEN" "$tmpdir/none" wrappers-only
+[ "$(proc_count "$tmpdir/none" schedule:work)" = "0" ] || fail "none real"
+
+bash "$SCEN" "$tmpdir/miss" missing-exe
+set +e
+out="$(STABILITY_PROC_ROOT="$tmpdir/miss" sh "$COUNT_SH" schedule:work 2>/dev/null | tr -d '[:space:]')"
+miss_rc=$?
+set -e
+[ "$out" = "ERR" ] || fail "missing-exe esperado ERR, obteve '${out}' (rc=${miss_rc})"
+
+threads=$(STABILITY_PROC_ROOT="$FIX" sh "${ROOT}/docker/staging/stability-thread-count.sh" | tr -d '[:space:]')
+[ "$threads" = "7" ] || fail "threads esperado 7, obteve $threads"
+
+# Validar com /bin/sh explicitamente (CI usa dash)
+n_dash=$(STABILITY_PROC_ROOT="$FIX" dash "$COUNT_SH" schedule:work | tr -d '[:space:]')
+[ "$n_dash" = "2" ] || fail "dash schedule:work esperado 2, obteve $n_dash"
 echo OK proc
 
 echo "==> dedupe fail reasons"
@@ -86,6 +129,10 @@ STABILITY_EVAL_CONTAINER_REPLACEMENTS=0
 STABILITY_EVAL_SCHEDULER_UNHEALTHY=0
 STABILITY_EVAL_LIMITS_OK=1
 STABILITY_EVAL_NETWORK_OK=1
+STABILITY_EVAL_HOMOLOGATION_COMPLETE=1
+STABILITY_RUN_DURATION_MIN=60
+STABILITY_RUN_INTERVAL_SEC=60
+STABILITY_RUN_MODALITY=full
 stability_finalize_verdict storage 60 0 0 reasons
 [ "$STABILITY_VERDICT" = "PASS" ] || fail "expected PASS got $STABILITY_VERDICT"
 
@@ -113,11 +160,14 @@ stability_finalize_verdict storage 60 0 0 reasons
 reasons=()
 STABILITY_EVAL_UNKNOWN_RESTARTS=0
 STABILITY_EVAL_UNEXPECTED_RESTARTS=2
+STABILITY_EVAL_EVIDENCE_COMPLETE=1
+STABILITY_EVAL_EVENT_COLLECTION_ERRORS=0
 stability_finalize_verdict storage 60 0 0 reasons
 [ "$STABILITY_VERDICT" = "FAIL" ] || fail "unexpected fail"
 
 reasons=()
 STABILITY_EVAL_UNEXPECTED_RESTARTS=0
+STABILITY_EVAL_EVIDENCE_COMPLETE=1
 STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES=1
 stability_finalize_verdict storage 60 0 0 reasons
 [ "$STABILITY_VERDICT" = "FAIL" ] || fail "persistent health"

@@ -1,5 +1,14 @@
 # PR #32 — Estabilidade scheduler e reciclagem queue
 
+## Regressão CI (selftest `obteve 0`)
+
+| Factor | Detalhe |
+|--------|---------|
+| **Parsing cmdline** | `while read -d ''` não funciona em **dash** (job `staging-guards`) nem em **BusyBox awk** com `RS='\0'`. |
+| **Fixture `exe`** | Symlink dependia de `php` no host; job CI não instala PHP. |
+
+**Correção:** `tr '\0' '\n'` + leitura linha a linha; stub `fixtures/stability-proc/bin/php` versionado.
+
 ## Causa raiz (falso FAIL em bba7944)
 
 | Sintoma observado | Causa |
@@ -20,6 +29,14 @@
 ## Rebuild de imagens
 
 **Não necessário** — alterações só em scripts/docs/testes administrativos. Manter `nexshape-production-php:alpine-fc9d812` e demais tags na VPS.
+
+## Modalidades de duração
+
+- **Rápido:** `bash docker/staging/test-scheduler-stability.sh 5 60`
+- **Intermédio:** `… 30 60`
+- **Completo (padrão / homologação):** `… 60 60` ou mais
+
+Campos em `summary.json`: `modality`, `duration_min_requested`, `effective_duration_sec`, `homologation_complete_equivalent`, `queue_recycle_status` (`not_observed` se não houve reinício do queue na janela).
 
 ## VPS — actualização administrativa
 

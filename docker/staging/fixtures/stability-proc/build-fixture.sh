@@ -1,8 +1,10 @@
 #!/usr/bin/env sh
-# Gera cmdline/comm e symlink exe → php real (CI/VPS). Idempotente.
+# Gera cmdline/comm/status e exe → bin/php (sem depender de PHP no host).
 set -eu
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-PHP_BIN="${PHP_BIN:-$(command -v php 2>/dev/null || true)}"
+STUB="${ROOT}/bin/php"
+
+chmod +x "$STUB" 2>/dev/null || true
 
 mkdir -p "$ROOT/100" "$ROOT/200" "$ROOT/201" "$ROOT/400"
 
@@ -21,10 +23,5 @@ printf 'php\0artisan\0pulse:work\0' >"$ROOT/400/cmdline"
 
 for id in 200 201 400; do
   printf 'Threads:\t2\n' >"$ROOT/$id/status"
+  ln -sf "$STUB" "$ROOT/$id/exe"
 done
-
-if [ -n "$PHP_BIN" ]; then
-  for id in 200 201 400; do
-    ln -sf "$PHP_BIN" "$ROOT/$id/exe"
-  done
-fi

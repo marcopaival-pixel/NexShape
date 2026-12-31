@@ -220,9 +220,13 @@ export NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS=1
 bash "${ROOT}/docker/staging/test-staging-compose-merge.sh"
 
 echo "==> scheduler stability selftest"
+# PR #32: proc count via tr+NUL (dash/BusyBox) — ver stability-count-artisan.sh
 bash "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 
 echo "==> scheduler stability docker (opcional)"
 bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
+
+echo "==> scheduler stability queue recycle (teste acelerado)"
+bash "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
 
 echo "OK: test-staging-ops.sh"

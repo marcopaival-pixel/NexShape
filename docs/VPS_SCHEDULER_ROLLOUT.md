@@ -109,12 +109,26 @@ bash docker/staging/validate-docker-hostconfig.sh "$SCHED" 64 512
 
 **PR #32 (scripts apenas):** não exige rebuild de `fc9d812` — actualizar scripts/admin na VPS com `git pull` no commit do PR e reexecutar o teste. A contagem `schedule:work` usa `/proc` (só o processo `php` real, não wrappers do entrypoint). Reinícios do serviço `queue` por `--max-time=3600` são classificados como reciclagem esperada quando há eventos `die`/`start`, exit 0, sem OOM e recuperação ≤120 s; caso contrário o veredito é FAIL ou INCONCLUSIVE.
 
+Modalidades (1.º argumento = minutos, 2.º = intervalo em segundos; padrão `60 60`):
+
+| Minutos | Modalidade | Homologação completa |
+|--------:|------------|----------------------|
+| 5 | rápido (smoke) | não |
+| 30 | intermédio | não |
+| ≥60 | completo (padrão) | sim, se `homologation_complete_equivalent=true` no `summary.json` |
+
+Reciclagem `queue` por `--max-time=3600`: se não houver reinício na janela, `queue_recycle_status=not_observed` (não é falha). A classificação da reciclagem é validada em CI com `test-scheduler-stability-queue-recycle-docker.sh` (`--max-time=8` só no container de teste).
+
 ```bash
 cd /caminho/NexShape
 git fetch origin && git checkout <SHA-PR-32>
 export NEXSHAPE_STABILITY_EVIDENCE=/root/nexshape-security/stability-scheduler-CODE_SHA
+# Homologação incidente (obrigatório):
 bash docker/staging/test-scheduler-stability.sh 60 60
-echo $?   # deve ser 0
+# Smoke / intermédio (não encerra incidente):
+# bash docker/staging/test-scheduler-stability.sh 5 60
+# bash docker/staging/test-scheduler-stability.sh 30 60
+echo $?   # deve ser 0 no run de 60 min
 ```
 
 Critérios automáticos: `report.txt`, `summary.json`, `samples.tsv`, `docker-events.jsonl`, `health.jsonl`, `heartbeat.jsonl` e `restart-analysis.json` no directório de evidência.
