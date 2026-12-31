@@ -358,7 +358,7 @@
     <!-- Paiva Tech Credit -->
     <div class="text-center pt-8 pb-12">
         <p class="text-zinc-500 text-[10px] uppercase font-bold tracking-widest opacity-50">
-            NexShape é uma solução da <a href="http://localhost:3000/" target="_blank" class="hover:text-emerald-500 transition-colors underline">Paiva Tech</a>
+            NexShape é uma solução da <a href="{{ (request()->getHost() === 'localhost' || request()->getHost() === '127.0.0.1') ? 'http://localhost:3000' : 'https://paivatechsolutions.com.br' }}" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-500 transition-colors underline">Paiva Tech</a>
         </p>
     </div>
 </div>
