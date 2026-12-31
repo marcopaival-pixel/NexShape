@@ -153,8 +153,6 @@ jobs:
       NEXSHAPE_CI_WEB_IMAGE: nexshape-production-web:fc9d812
       NEXSHAPE_CI_MYSQL_IMAGE: nexshape-production-mysql:c197221
       NEXSHAPE_CI_REDIS_IMAGE: nexshape-production-redis:c197221
-      NEXSHAPE_PHP_IMAGE: nexshape-production-php:alpine-fc9d812
-      NEXSHAPE_WEB_IMAGE: nexshape-production-web:fc9d812
     steps:
       - uses: actions/checkout@v4
         with:

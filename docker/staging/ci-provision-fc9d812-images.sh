@@ -135,11 +135,8 @@ for pair in \
     log_digest "${pair%% *}" "${pair#* }"
 done
 
-export NEXSHAPE_PHP_IMAGE="$PHP_LOCAL"
-export NEXSHAPE_WEB_IMAGE="$WEB_LOCAL"
-export NEXSHAPE_MYSQL_IMAGE="$MYSQL_LOCAL"
-export NEXSHAPE_REDIS_IMAGE="$REDIS_LOCAL"
+# Não exportar NEXSHAPE_PHP_IMAGE no shell do job (staging-guards exige unset).
 
 echo "OK: ci-provision-fc9d812-images.sh"
-echo "NEXSHAPE_PHP_IMAGE=${PHP_LOCAL}"
+echo "CI_PHP_IMAGE_LOCAL=${PHP_LOCAL}"
 cat "$DIGEST_LOG"

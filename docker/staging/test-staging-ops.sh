@@ -258,8 +258,13 @@ bash "${ROOT}/docker/staging/test-scheduler-stability-accelerated-modalities.sh"
 echo "==> scheduler stability lib negative"
 bash "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
 
+_ci_php_image="${NEXSHAPE_CI_PHP_IMAGE:-nexshape-production-php:alpine-fc9d812}"
+
+run_sched_docker() {
+    env NEXSHAPE_PHP_IMAGE="$_ci_php_image" NEXSHAPE_CI_PHP_IMAGE="$_ci_php_image" bash "$@"
+}
+
 echo "==> scheduler stability proc uid (Docker obrigatorio)"
-export NEXSHAPE_PHP_IMAGE="${NEXSHAPE_PHP_IMAGE:-${NEXSHAPE_CI_PHP_IMAGE:-}}"
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
     if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
         echo "FATAL: Docker obrigatório no CI para test-scheduler-stability-proc-uid-docker.sh" >&2
@@ -267,20 +272,20 @@ if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
     fi
     echo "SKIP: Docker indisponível — proc uid fixture (CI Linux executa)"
 else
-    bash "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
+    run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
 fi
 
 echo "==> scheduler stability docker (opcional)"
-bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
+run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
 
 echo "==> scheduler stability queue recycle (teste acelerado)"
-bash "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
+run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
 
 echo "==> scheduler stability preflight docker (stack descartável)"
-bash "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
+run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
 
 echo "==> debug-bootstrap (bloqueio remoto)"
-bash "${ROOT}/docker/staging/test-staging-debug-bootstrap.sh"
+run_sched_docker "${ROOT}/docker/staging/test-staging-debug-bootstrap.sh"
 
 echo "==> rollback HTTPS (CI dry-run traefik + env)"
 bash "${ROOT}/docker/staging/test-staging-rollback-https-ci.sh"
