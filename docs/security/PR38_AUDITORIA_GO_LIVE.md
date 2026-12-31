@@ -158,7 +158,7 @@ GO-2026-* / CVE em `stdlib` antigo: **corrigido** rebuild gosu go1.26.12 ([VULNE
 |------|----------|------------------|
 | Runtime staging (scheduler/queue/OOM) | **GO** | Evidência 60 min preservada |
 | Homolog HTTPS público | **NO-GO** | Executar §5 + C1–C15 |
-| Scanner manual 4 imagens (tag `fc9d812`) | **NO-GO** política | `vulnerability_policy_failures` até PHP/MySQL resolvedos ou exceção formal |
+| Scanner manual 4 imagens homolog (`fc9d812` / `c197221`) | **NO-GO** política Strict | Grype **20× High** somados — PHP **8**, Web **5**, MySQL **7** (Redis 2× Low); ver [PR39_FC9D812_VULNERABILITY_RECONCILIATION.md](./PR39_FC9D812_VULNERABILITY_RECONCILIATION.md) §2 |
 | Coolify deploy Strict produção | **NO-GO** | [PRODUCTION_RELEASE_DECISION.md](./PRODUCTION_RELEASE_DECISION.md) |
 | Nginx + Redis | **GO técnico** | Histórico 0 H/C |
 | Acesso computadores autorizados | **CONDICIONAL** | HTTPS + auth Traefik + SANCTUM/SESSION alinhados |

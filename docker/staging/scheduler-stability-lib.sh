@@ -316,6 +316,61 @@ stability_threads_in_container() {
     echo "$n"
 }
 
+# Extrai -p/--project-name do array Compose (para diagnóstico e verificação de labels).
+stability_compose_cmd_project_name() {
+    local compose_array_name="$1"
+    local -n _stability_project_arr="$compose_array_name"
+    local i arg
+    for i in "${!_stability_project_arr[@]}"; do
+        arg="${_stability_project_arr[$i]}"
+        case "$arg" in
+            -p|--project-name)
+                if [ $((i + 1)) -lt "${#_stability_project_arr[@]}" ]; then
+                    printf '%s' "${_stability_project_arr[$((i + 1))]}"
+                    return 0
+                fi
+                ;;
+            -p=*|--project-name=*)
+                printf '%s' "${arg#*=}"
+                return 0
+                ;;
+        esac
+    done
+    printf ''
+}
+
+stability_container_compose_project_label() {
+    local cid="$1"
+    stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker inspect "$cid" \
+        --format '{{index .Config.Labels "com.docker.compose.project"}}' 2>/dev/null || printf ''
+}
+
+# Lookup por labels (com.docker.compose.project/service) — não substitui guards de produção.
+stability_docker_service_cid_by_labels() {
+    local project="$1"
+    local service="$2"
+    local out line_count cid
+    [ -z "$project" ] || [ -z "$service" ] && return 1
+    out="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker ps -aq \
+        --filter "label=com.docker.compose.project=${project}" \
+        --filter "label=com.docker.compose.service=${service}" 2>/dev/null || true)"
+    line_count="$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | wc -l | tr -d '[:space:]')"
+    cid="$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | head -n1 | tr -d '[:space:]')"
+    if [ "${line_count:-0}" -eq 0 ]; then
+        printf 'absent\t'
+        return 0
+    fi
+    if [ "${line_count:-0}" -gt 1 ]; then
+        printf 'multiple\t%s' "$cid"
+        return 0
+    fi
+    if ! [[ "$cid" =~ ^[a-fA-F0-9]{12,64}$ ]]; then
+        printf 'invalid\t%s' "$cid"
+        return 0
+    fi
+    printf 'ok\t%s' "$cid"
+}
+
 stability_normalize_health() {
     local raw="${1:-}"
     raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
@@ -331,12 +386,16 @@ stability_normalize_health() {
     esac
 }
 
-# Imprime "status<TAB>cid" — status: ok|absent|compose_error|timeout|permission|invalid|multiple
+# Imprime "status<TAB>cid" — status: ok|absent|compose_error|timeout|permission|invalid|multiple|wrong_project
 stability_compose_service_lookup() {
     local compose_array_name="$1"
     local service="$2"
+    local expected_project="${3:-}"
     local -n _stability_compose_arr="$compose_array_name"
-    local stderr_file err_rc out line_count cid
+    local stderr_file err_rc out line_count cid label_project fallback lookup_fb fb_status
+    if [ -z "$expected_project" ]; then
+        expected_project="$(stability_compose_cmd_project_name "$compose_array_name")"
+    fi
     stderr_file="$(mktemp)"
     set +e
     out="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
@@ -362,6 +421,21 @@ stability_compose_service_lookup() {
     line_count="$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | wc -l | tr -d '[:space:]')"
     cid="$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | head -n1 | tr -d '[:space:]')"
     if [ "${line_count:-0}" -eq 0 ]; then
+        if [ -n "$expected_project" ]; then
+            lookup_fb="$(stability_docker_service_cid_by_labels "$expected_project" "$service")"
+            fb_status="${lookup_fb%%$'\t'*}"
+            cid="${lookup_fb#*$'\t'}"
+            case "$fb_status" in
+                ok)
+                    printf 'ok\t%s' "$cid"
+                    return 0
+                    ;;
+                multiple)
+                    printf 'multiple\t%s' "$cid"
+                    return 0
+                    ;;
+            esac
+        fi
         printf 'absent\t'
         return 0
     fi
@@ -372,6 +446,13 @@ stability_compose_service_lookup() {
     if ! [[ "$cid" =~ ^[a-fA-F0-9]{12,64}$ ]]; then
         printf 'invalid\t%s' "$cid"
         return 0
+    fi
+    if [ -n "$expected_project" ]; then
+        label_project="$(stability_container_compose_project_label "$cid")"
+        if [ -n "$label_project" ] && [ "$label_project" != "$expected_project" ]; then
+            printf 'wrong_project\t%s' "$cid"
+            return 0
+        fi
     fi
     printf 'ok\t%s' "$cid"
 }
@@ -396,6 +477,7 @@ stability_compose_lookup_status_label() {
         permission) printf 'permissão negada' ;;
         invalid) printf 'resposta inválida' ;;
         multiple) printf 'múltiplos containers' ;;
+        wrong_project) printf 'projeto Compose incorreto (label)' ;;
         *) printf 'desconhecido' ;;
     esac
 }
@@ -844,10 +926,12 @@ stability_run_preflight() {
     local -a required_services=("${STABILITY_REQUIRED_SERVICES[@]}")
 
     echo "=== Pré-voo coleta (scheduler stability) ==="
+    echo "compose_cli_project=$(stability_compose_cmd_project_name "$compose_array_name")"
+    echo "preflight_project_scope=${project}"
 
     echo "containers (${#required_services[@]} serviços):"
     for svc in "${required_services[@]}"; do
-        lookup="$(stability_compose_service_lookup "$compose_array_name" "$svc")"
+        lookup="$(stability_compose_service_lookup "$compose_array_name" "$svc" "$project")"
         lookup_status="${lookup%%$'\t'*}"
         cid="${lookup#*$'\t'}"
         case "$lookup_status" in
