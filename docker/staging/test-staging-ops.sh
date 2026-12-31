@@ -3,6 +3,8 @@
 #   bash docker/staging/test-staging-ops.sh
 set -euo pipefail
 
+export NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS=1
+
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OPS="${ROOT}/docker/staging/staging-ops.sh"
 GUARDS="${ROOT}/docker/staging/staging-guards.sh"
@@ -47,6 +49,8 @@ bash -n "${ROOT}/docker/staging/staging-ingress.sh"
 bash -n "${ROOT}/docker/staging/staging-ingress-lib.sh"
 bash -n "${ROOT}/docker/staging/staging-proxy-network-reconcile.sh"
 bash -n "${ROOT}/docker/staging/staging-https-env-lib.sh"
+bash -n "${ROOT}/docker/staging/test-staging-resource-limits.sh"
+bash -n "${ROOT}/docker/staging/regenerate-compose-fixtures.sh"
 bash -n "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-compose-merge.sh"
@@ -92,12 +96,17 @@ write_valid_env "$ENV_OK"
 
 echo "==> validate-compose-config.py (fixture VPS)"
 run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_JSON"
+run_python3 "${ROOT}/docker/staging/validate-compose-resource-limits.py" "$FIXTURE_JSON"
 run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_ROLLBACK"
 FIXTURE_INGRESS="${ROOT}/docker/staging/fixtures/compose-effective-ingress.json"
 if [ -f "$FIXTURE_INGRESS" ]; then
     run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$FIXTURE_INGRESS"
+    run_python3 "${ROOT}/docker/staging/validate-compose-resource-limits.py" "$FIXTURE_INGRESS"
 fi
 echo OK fixture VPS + rollback alpine-poc + ingress
+
+echo "==> resource limits regressão (positivo/negativo)"
+bash "${ROOT}/docker/staging/test-staging-resource-limits.sh"
 
 echo "==> allowlist imagens fc9d812 (commit fc9d8122…)"
 bash "${ROOT}/docker/staging/test-staging-allowlist-fc9d812.sh"
@@ -242,7 +251,16 @@ echo "==> scheduler stability lib negative"
 bash "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
 
 echo "==> scheduler stability proc uid (Docker obrigatorio)"
-bash "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
+export NEXSHAPE_PHP_IMAGE="${NEXSHAPE_PHP_IMAGE:-${NEXSHAPE_CI_PHP_IMAGE:-}}"
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+    if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+        echo "FATAL: Docker obrigatório no CI para test-scheduler-stability-proc-uid-docker.sh" >&2
+        exit 1
+    fi
+    echo "SKIP: Docker indisponível — proc uid fixture (CI Linux executa)"
+else
+    bash "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
+fi
 
 echo "==> scheduler stability docker (opcional)"
 bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"

@@ -143,6 +143,10 @@ jobs:
     defaults:
       run:
         working-directory: .
+    env:
+      NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS: "1"
+      NEXSHAPE_CI_PHP_IMAGE: nexshape-production-php:alpine-fc9d812
+      NEXSHAPE_CI_WEB_IMAGE: nexshape-production-web:fc9d812
     steps:
       - uses: actions/checkout@v4
       - name: Staging ops guards and compose validator
@@ -176,6 +180,8 @@ jobs:
     defaults:
       run:
         working-directory: .
+    env:
+      NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Staging HTTPS Traefik and ingress topology tests

@@ -38,15 +38,40 @@ _staging_compose_project_name() {
 # Variáveis: ENV_FILE; projeto via STAGING_COMPOSE_PROJECT_NAME (preferido) ou NEXSHAPE_STAGING_PROJECT.
 staging_compose_build_cmd() {
     staging_compose_required_files_exist || return 1
+    local env_file_arg="${ENV_FILE:?ENV_FILE obrigatório}"
+    local compose_file="$STAGING_COMPOSE_FILE"
+    local net_file="$STAGING_COMPOSE_NETWORK_INTERNAL"
+    local limits_file="$STAGING_COMPOSE_RESOURCE_LIMITS"
+    local repo="${STAGING_REPO_ROOT:-}"
+    if [ -n "$repo" ]; then
+        case "$env_file_arg" in
+            "$repo"/*) env_file_arg="${env_file_arg#"$repo"/}" ;;
+        esac
+        case "$compose_file" in
+            "$repo"/*) compose_file="${compose_file#"$repo"/}" ;;
+        esac
+        case "$net_file" in
+            "$repo"/*) net_file="${net_file#"$repo"/}" ;;
+        esac
+        case "$limits_file" in
+            "$repo"/*) limits_file="${limits_file#"$repo"/}" ;;
+        esac
+    fi
     STAGING_COMPOSE_CMD=(
         docker compose -p "$(_staging_compose_project_name)"
-        -f "$STAGING_COMPOSE_FILE"
-        -f "$STAGING_COMPOSE_NETWORK_INTERNAL"
-        -f "$STAGING_COMPOSE_RESOURCE_LIMITS"
-        --env-file "${ENV_FILE:?ENV_FILE obrigatório}"
+        -f "$compose_file"
+        -f "$net_file"
+        -f "$limits_file"
+        --env-file "$env_file_arg"
     )
     if [ "${NEXSHAPE_STAGING_INGRESS:-}" = "1" ]; then
-        STAGING_COMPOSE_CMD+=(-f "$STAGING_COMPOSE_INGRESS")
+        local ingress_file="$STAGING_COMPOSE_INGRESS"
+        if [ -n "$repo" ]; then
+            case "$ingress_file" in
+                "$repo"/*) ingress_file="${ingress_file#"$repo"/}" ;;
+            esac
+        fi
+        STAGING_COMPOSE_CMD+=(-f "$ingress_file")
     fi
     return 0
 }

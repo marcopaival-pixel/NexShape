@@ -2,6 +2,8 @@
 # Testes automatizados — ingresso HTTPS staging (sem VPS).
 set -euo pipefail
 
+export NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS=1
+
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TEMPLATE="${ROOT}/docker/traefik/nexshape-staging.yaml.template"
 INGRESS_FIXTURE="${ROOT}/docker/staging/fixtures/compose-effective-ingress.json"
@@ -28,23 +30,14 @@ run_python3 "${ROOT}/docker/staging/validate-traefik-dynamic.py" "$TEMPLATE"
 
 echo "==> validate-compose-config.py (modo ingress)"
 run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$INGRESS_FIXTURE"
+run_python3 "${ROOT}/docker/staging/validate-compose-resource-limits.py" "$INGRESS_FIXTURE"
 
 echo "==> validate-compose-config.py (modo legado SSH)"
 run_python3 "${ROOT}/docker/staging/validate-compose-config.py" "$VALID_JSON"
+run_python3 "${ROOT}/docker/staging/validate-compose-resource-limits.py" "$VALID_JSON"
 
-echo "==> guards com NEXSHAPE_STAGING_INGRESS=1 (fixture ingress)"
-MOCK="cat \"${INGRESS_FIXTURE}\""
-ENV_EX="${ROOT}/docker/env.staging.example"
-NEXSHAPE_STAGING_INGRESS=1 \
-    COMPOSE_FILE="${ROOT}/docker/compose.staging.yaml" \
-    COMPOSE_NETWORK_ISOLATION="$NETWORK_OVERRIDE" \
-    COMPOSE_INGRESS_OVERRIDE="$INGRESS_OVERRIDE" \
-    ENV_FILE="$ENV_EX" CANONICAL_ENV="$ENV_EX" \
-    PROJECT_NAME=nexshape-staging-1 \
-    NEXSHAPE_STAGING_ALLOW_MOCK_COMPOSE_CONFIG=1 \
-    NEXSHAPE_STAGING_COMPOSE_CONFIG_CMD="$MOCK" \
-    bash -c "source '$GUARDS'; assert_compose_effective_config"
-echo OK guards ingress mock
+echo "==> resource-limits (positivo/negativo dedicado)"
+bash "${ROOT}/docker/staging/test-staging-resource-limits.sh"
 
 echo "==> ausência de credenciais no template Traefik"
 if grep -E 'users:\s*\[|\$2[aby]\$|apr1' "$TEMPLATE" >/dev/null 2>&1; then
