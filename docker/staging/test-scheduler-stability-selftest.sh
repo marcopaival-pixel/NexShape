@@ -149,11 +149,14 @@ stability_finalize_verdict storage 60 0 0 reasons
 reasons=()
 STABILITY_EVAL_UNKNOWN_RESTARTS=0
 STABILITY_EVAL_UNEXPECTED_RESTARTS=2
+STABILITY_EVAL_EVIDENCE_COMPLETE=1
+STABILITY_EVAL_EVENT_COLLECTION_ERRORS=0
 stability_finalize_verdict storage 60 0 0 reasons
 [ "$STABILITY_VERDICT" = "FAIL" ] || fail "unexpected fail"
 
 reasons=()
 STABILITY_EVAL_UNEXPECTED_RESTARTS=0
+STABILITY_EVAL_EVIDENCE_COMPLETE=1
 STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES=1
 stability_finalize_verdict storage 60 0 0 reasons
 [ "$STABILITY_VERDICT" = "FAIL" ] || fail "persistent health"
