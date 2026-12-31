@@ -23,6 +23,7 @@ STABILITY_SCHEDULE_RUN_PEAK_MAX="${STABILITY_SCHEDULE_RUN_PEAK_MAX:-3}"
 STABILITY_SCHEDULE_RUN_PEAK_MAX_SAMPLES="${STABILITY_SCHEDULE_RUN_PEAK_MAX_SAMPLES:-2}"
 STABILITY_SCHEDULE_WORK_EXACT="${STABILITY_SCHEDULE_WORK_EXACT:-1}"
 STABILITY_DOCKER_TIMEOUT_SEC="${STABILITY_DOCKER_TIMEOUT_SEC:-45}"
+STABILITY_HEARTBEAT_MAX_AGE_SEC="${STABILITY_HEARTBEAT_MAX_AGE_SEC:-120}"
 STABILITY_QUEUE_RECOVERY_MAX_SEC="${STABILITY_QUEUE_RECOVERY_MAX_SEC:-120}"
 STABILITY_NETWORK_NAME="${STABILITY_NETWORK_NAME:-nexshape-staging-1-net}"
 STABILITY_REQUIRED_SERVICES=(web php queue scheduler reverb mysql redis)
@@ -124,6 +125,18 @@ stability_docker_timeout() {
     else
         "$@"
     fi
+}
+
+_stability_python() {
+    if command -v python3 >/dev/null 2>&1 && python3 -c 'import json' >/dev/null 2>&1; then
+        printf '%s' python3
+        return 0
+    fi
+    if command -v python >/dev/null 2>&1 && python -c 'import json' >/dev/null 2>&1; then
+        printf '%s' python
+        return 0
+    fi
+    return 1
 }
 
 stability_oom_baseline_count() {
@@ -249,7 +262,9 @@ stability_normalize_health() {
     local raw="${1:-}"
     raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
     case "$raw" in
-        healthy|"") printf 'healthy' ;;
+        healthy) printf 'healthy' ;;
+        "") printf 'unknown' ;;
+        no-healthcheck) printf 'no-healthcheck' ;;
         starting*) printf 'starting' ;;
         restarting*) printf 'restarting' ;;
         unhealthy*) printf 'unhealthy' ;;
@@ -258,14 +273,73 @@ stability_normalize_health() {
     esac
 }
 
-stability_compose_service_id() {
-    local -n compose_ref="$1"
+# Imprime "status<TAB>cid" — status: ok|absent|compose_error|timeout|permission|invalid|multiple
+stability_compose_service_lookup() {
+    local compose_array_name="$1"
     local service="$2"
-    local cid
-    cid="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
-        "${compose_ref[@]}" ps -q "$service" 2>/dev/null || true)"
-    cid="$(printf '%s' "$cid" | head -n1 | tr -d '[:space:]')"
-    printf '%s' "$cid"
+    local -n _stability_compose_arr="$compose_array_name"
+    local stderr_file err_rc out line_count cid
+    stderr_file="$(mktemp)"
+    set +e
+    out="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        "${_stability_compose_arr[@]}" ps -q "$service" 2>"$stderr_file")"
+    err_rc=$?
+    set -e
+    if [ "$err_rc" -eq 124 ]; then
+        rm -f "$stderr_file"
+        printf 'timeout\t'
+        return 0
+    fi
+    if [ "$err_rc" -ne 0 ]; then
+        if grep -qiE 'permission denied|access denied|got permission denied' "$stderr_file" 2>/dev/null; then
+            rm -f "$stderr_file"
+            printf 'permission\t'
+            return 0
+        fi
+        rm -f "$stderr_file"
+        printf 'compose_error\t'
+        return 0
+    fi
+    rm -f "$stderr_file"
+    line_count="$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | wc -l | tr -d '[:space:]')"
+    cid="$(printf '%s\n' "$out" | sed '/^[[:space:]]*$/d' | head -n1 | tr -d '[:space:]')"
+    if [ "${line_count:-0}" -eq 0 ]; then
+        printf 'absent\t'
+        return 0
+    fi
+    if [ "${line_count:-0}" -gt 1 ]; then
+        printf 'multiple\t%s' "$cid"
+        return 0
+    fi
+    if ! [[ "$cid" =~ ^[a-fA-F0-9]{12,64}$ ]]; then
+        printf 'invalid\t%s' "$cid"
+        return 0
+    fi
+    printf 'ok\t%s' "$cid"
+}
+
+stability_compose_service_id() {
+    local lookup
+    lookup="$(stability_compose_service_lookup "${1:?compose_array}" "${2:?service}")"
+    local status="${lookup%%$'\t'*}"
+    local cid="${lookup#*$'\t'}"
+    case "$status" in
+        ok|multiple) printf '%s' "$cid" ;;
+        *) printf '' ;;
+    esac
+}
+
+stability_compose_lookup_status_label() {
+    case "${1:-}" in
+        ok) printf 'ok' ;;
+        absent) printf 'ausente' ;;
+        compose_error) printf 'erro compose' ;;
+        timeout) printf 'timeout' ;;
+        permission) printf 'permissão negada' ;;
+        invalid) printf 'resposta inválida' ;;
+        multiple) printf 'múltiplos containers' ;;
+        *) printf 'desconhecido' ;;
+    esac
 }
 
 stability_pulse_container_count() {
@@ -309,10 +383,35 @@ stability_verify_backend_internal() {
 }
 
 stability_service_health_rows() {
-    local -n compose_ref="$1"
-    stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
-        "${compose_ref[@]}" ps --format '{{.Service}}\t{{.Health}}\t{{.Status}}' 2>/dev/null \
-        | grep -v '^SERVICE' || true
+    local compose_array_name="$1"
+    local -n _stability_compose_arr="$compose_array_name"
+    local stderr_file err_rc rows
+    stderr_file="$(mktemp)"
+    set +e
+    rows="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+        "${_stability_compose_arr[@]}" ps --format '{{.Service}}\t{{.Health}}\t{{.Status}}' 2>"$stderr_file")"
+    err_rc=$?
+    set -e
+    if [ "$err_rc" -eq 124 ]; then
+        rm -f "$stderr_file"
+        echo "ERRO: compose ps timeout (${STABILITY_DOCKER_TIMEOUT_SEC}s)" >&2
+        return 1
+    fi
+    if [ "$err_rc" -ne 0 ]; then
+        if [ -s "$stderr_file" ]; then
+            echo "ERRO: compose ps: $(head -n1 "$stderr_file")" >&2
+        else
+            echo "ERRO: compose ps falhou (rc=${err_rc})" >&2
+        fi
+        rm -f "$stderr_file"
+        return 1
+    fi
+    rm -f "$stderr_file"
+    if [ -z "$rows" ]; then
+        echo "ERRO: compose ps sem linhas de serviço" >&2
+        return 1
+    fi
+    printf '%s\n' "$rows" | grep -v '^SERVICE'
 }
 
 stability_restart_count() {
@@ -332,8 +431,31 @@ print(int(datetime.datetime.fromisoformat(s).timestamp()) if s else 0)' 2>/dev/n
 
 stability_inspect_json() {
     local cid="$1"
+    local py
+    py="$(_stability_python)" || return 1
     stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
-        docker inspect "$cid" 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(d[0] if d else {}))' 2>/dev/null
+        docker inspect "$cid" 2>/dev/null | "$py" -c 'import json,sys
+raw=json.load(sys.stdin)
+d=raw[0] if raw else {}
+state=d.get("State") or {}
+host=d.get("HostConfig") or {}
+cfg=d.get("Config") or {}
+safe={
+    "Id": d.get("Id"),
+    "Created": d.get("Created"),
+    "Name": d.get("Name"),
+    "RestartCount": d.get("RestartCount"),
+    "State": {
+        k: state.get(k)
+        for k in ("Status","Running","Paused","Restarting","StartedAt","FinishedAt","ExitCode","Health")
+    },
+    "HostConfig": {
+        k: host.get(k)
+        for k in ("RestartPolicy","Memory","NanoCpus","CpuShares","PidsLimit")
+    },
+    "Config": {"Image": cfg.get("Image"), "Labels": cfg.get("Labels")},
+}
+print(json.dumps(safe))' 2>/dev/null
 }
 
 stability_laravel_redis_prefix() {
@@ -341,42 +463,74 @@ stability_laravel_redis_prefix() {
     python3 "${_STABILITY_LIB_DIR}/stability_redis_prefix.py" "$env_file" 2>/dev/null || echo ""
 }
 
+stability_laravel_redis_db() {
+    local env_file="${1:-}"
+    local line db=0
+    if [ -n "$env_file" ] && [ -f "$env_file" ]; then
+        line="$(grep -E '^REDIS_DB=' "$env_file" | tail -1 | cut -d= -f2- | tr -d '\"' | tr -d '[:space:]' || true)"
+        if [[ "$line" =~ ^[0-9]+$ ]]; then
+            db="$line"
+        fi
+    fi
+    printf '%s' "$db"
+}
+
 stability_queue_heartbeat_ts() {
     local redis_cid="$1"
     local password="${2:-}"
     local env_file="${3:-}"
     local logical_key="nexshape:worker:heartbeat:queue"
-    local prefix full_key raw keys
+    local prefix redis_db full_key raw scan_key
+    local -a matched_keys=()
+    local now age rc
     if [ -z "$redis_cid" ]; then
         echo "NA"
         return 0
     fi
     prefix="$(stability_laravel_redis_prefix "$env_file")"
+    redis_db="$(stability_laravel_redis_db "$env_file")"
     if [ -n "$prefix" ]; then
         full_key="${prefix}${logical_key}"
     else
         full_key="$logical_key"
     fi
     _redis_cli() {
+        local -a cmd=(docker exec)
         if [ -n "$password" ]; then
-            stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
-                redis-cli -a "$password" --no-auth-warning "$@" 2>/dev/null
-        else
-            stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" docker exec "$redis_cid" \
-                redis-cli "$@" 2>/dev/null
+            cmd+=(-e "REDISCLI_AUTH=${password}")
         fi
+        cmd+=("$redis_cid" redis-cli --no-auth-warning -n "$redis_db")
+        stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" "${cmd[@]}" "$@" 2>/dev/null
     }
-    raw="$(_redis_cli GET "$full_key" || echo "")"
+    set +e
+    raw="$(_redis_cli GET "$full_key")"
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ]; then
+        echo "NA"
+        return 0
+    fi
     raw="$(printf '%s' "$raw" | tr -d '[:space:]')"
     if [ -z "$raw" ] || ! [[ "$raw" =~ ^[0-9]+$ ]]; then
-        keys="$(_redis_cli --scan --pattern "*${logical_key}" | head -n1 | tr -d '[:space:]' || true)"
-        if [ -n "$keys" ]; then
-            raw="$(_redis_cli GET "$keys" || echo "")"
+        mapfile -t matched_keys < <(_redis_cli --scan --pattern "*${logical_key}" | sed '/^[[:space:]]*$/d')
+        if [ "${#matched_keys[@]}" -gt 1 ]; then
+            echo "AMBIG"
+            return 0
+        fi
+        if [ "${#matched_keys[@]}" -eq 1 ]; then
+            scan_key="${matched_keys[0]}"
+            raw="$(_redis_cli GET "$scan_key")"
             raw="$(printf '%s' "$raw" | tr -d '[:space:]')"
         fi
     fi
     if [ -z "$raw" ] || ! [[ "$raw" =~ ^[0-9]+$ ]]; then
         echo "NA"
+        return 0
+    fi
+    now="$(date +%s)"
+    age=$((now - raw))
+    if [ "$age" -gt "$STABILITY_HEARTBEAT_MAX_AGE_SEC" ] || [ "$age" -lt 0 ]; then
+        echo "STALE"
         return 0
     fi
     echo "$raw"
@@ -433,12 +587,13 @@ stability_collection_error_fields() {
 
 # Pré-voo obrigatório antes do cronómetro do teste. Exit 0 = OK, 1 = falha de coleta/saúde.
 stability_run_preflight() {
-    local -n compose_ref="$1"
+    local compose_array_name="$1"
     local project="$2"
     local env_file="$3"
     local redis_password="$4"
     local pulse_driver="$5"
     local sched_cid redis_cid queue_cid
+    local lookup lookup_status
     local sw sr pw preflight_fail=0
     local oom_base events_tmp ev_pid ev_lines
     local -a required_services=("${STABILITY_REQUIRED_SERVICES[@]}")
@@ -447,21 +602,39 @@ stability_run_preflight() {
 
     echo "containers (${#required_services[@]} serviços):"
     for svc in "${required_services[@]}"; do
-        cid="$(stability_compose_service_id compose_ref "$svc")"
-        if [ -z "$cid" ]; then
-            echo "  ${svc}: FALHA — ausente"
-            preflight_fail=1
-            continue
-        fi
-        short="${cid:0:12}"
-        health="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
-            docker inspect "$cid" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' 2>/dev/null || echo NA)"
-        echo "  ${svc}: id=${short} health=${health}"
+        lookup="$(stability_compose_service_lookup "$compose_array_name" "$svc")"
+        lookup_status="${lookup%%$'\t'*}"
+        cid="${lookup#*$'\t'}"
+        case "$lookup_status" in
+            ok)
+                short="${cid:0:12}"
+                health="$(stability_docker_timeout "$STABILITY_DOCKER_TIMEOUT_SEC" \
+                    docker inspect "$cid" --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' 2>/dev/null || echo COLLECT_ERR)"
+                if [ "$health" = COLLECT_ERR ]; then
+                    echo "  ${svc}: FALHA — inspect health (id=${short})"
+                    preflight_fail=1
+                    continue
+                fi
+                echo "  ${svc}: id=${short} health=${health}"
+                ;;
+            absent)
+                echo "  ${svc}: FALHA — container ausente"
+                preflight_fail=1
+                ;;
+            multiple)
+                echo "  ${svc}: FALHA — múltiplos containers (primeiro id=${cid:0:12})"
+                preflight_fail=1
+                ;;
+            *)
+                echo "  ${svc}: FALHA — $(stability_compose_lookup_status_label "$lookup_status")"
+                preflight_fail=1
+                ;;
+        esac
     done
 
-    sched_cid="$(stability_compose_service_id compose_ref scheduler)"
-    redis_cid="$(stability_compose_service_id compose_ref redis)"
-    queue_cid="$(stability_compose_service_id compose_ref queue)"
+    sched_cid="$(stability_compose_service_id "$compose_array_name" scheduler)"
+    redis_cid="$(stability_compose_service_id "$compose_array_name" redis)"
+    queue_cid="$(stability_compose_service_id "$compose_array_name" queue)"
 
     if [ -z "$sched_cid" ]; then
         echo "scheduler: FALHA — container ausente"
@@ -486,7 +659,7 @@ stability_run_preflight() {
         [ -z "${key:-}" ] && continue
         case "$key" in
             mem|pids|threads|schedule_work|schedule_run|pulse_work|queue_heartbeat_ts)
-                if [ "$val" = NA ] || [ "$val" = ERR ]; then
+                if [ "$val" = NA ] || [ "$val" = ERR ] || [ "$val" = AMBIG ] || [ "$val" = STALE ]; then
                     echo "  coleta obrigatória FALHA: ${key}=${val}"
                     preflight_fail=1
                 elif ! [[ "$val" =~ ^[0-9]+$ ]]; then
@@ -565,11 +738,12 @@ stability_event_monitor_stop() {
 }
 
 stability_dedupe_reasons() {
-    local -n arr_ref="$1"
+    local reasons_array_name="$1"
+    local -n _stability_reasons_arr="$reasons_array_name"
     local -A seen=()
     local -a out=()
     local r
-    for r in "${arr_ref[@]}"; do
+    for r in "${_stability_reasons_arr[@]}"; do
         [ -n "$r" ] || continue
         if [ -n "${seen[$r]:-}" ]; then
             continue
@@ -577,7 +751,7 @@ stability_dedupe_reasons() {
         seen[$r]=1
         out+=("$r")
     done
-    arr_ref=("${out[@]}")
+    _stability_reasons_arr=("${out[@]}")
 }
 
 # Avalia critérios pós-coleta. Define STABILITY_VERDICT e STABILITY_VERDICT_CODE.
@@ -587,7 +761,8 @@ stability_finalize_verdict() {
     local samples="$2"
     local collection_errors="$3"
     local interrupted="$4"
-    local -n reasons_ref="$5"
+    local reasons_array_name="$5"
+    local -n _stability_fail_reasons="$reasons_array_name"
 
     STABILITY_VERDICT="PASS"
     STABILITY_VERDICT_CODE=$STABILITY_STATUS_PASS
@@ -595,7 +770,7 @@ stability_finalize_verdict() {
     if [ "$interrupted" = 1 ]; then
         STABILITY_VERDICT="INTERRUPTED"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INTERRUPTED
-        reasons_ref+=("execução interrompida (SIGINT/SIGTERM)")
+        _stability_fail_reasons+=("execução interrompida (SIGINT/SIGTERM)")
         return 0
     fi
 
@@ -604,119 +779,119 @@ stability_finalize_verdict() {
     if [ "$samples" -lt "$min_samples" ]; then
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
-        reasons_ref+=("amostras insuficientes: ${samples} (mínimo útil ${min_samples} para ${STABILITY_RUN_MODALITY}/${STABILITY_RUN_DURATION_MIN} min)")
+        _stability_fail_reasons+=("amostras insuficientes: ${samples} (mínimo útil ${min_samples} para ${STABILITY_RUN_MODALITY}/${STABILITY_RUN_DURATION_MIN} min)")
     fi
     if [ "$collection_errors" -gt 0 ]; then
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
-        reasons_ref+=("falhas de coleta: ${collection_errors}")
+        _stability_fail_reasons+=("falhas de coleta: ${collection_errors}")
     fi
 
     if [ "${STABILITY_EVAL_MEM_SPIKE_SAMPLES:-0}" -gt "$STABILITY_SCHEDULER_MEM_SPIKE_MAX_SAMPLES" ]; then
-        reasons_ref+=("picos memória scheduler > ${STABILITY_SCHEDULER_MEM_MIB_MAX} MiB em ${STABILITY_EVAL_MEM_SPIKE_SAMPLES} amostras (máx ${STABILITY_SCHEDULER_MEM_SPIKE_MAX_SAMPLES})")
+        _stability_fail_reasons+=("picos memória scheduler > ${STABILITY_SCHEDULER_MEM_MIB_MAX} MiB em ${STABILITY_EVAL_MEM_SPIKE_SAMPLES} amostras (máx ${STABILITY_SCHEDULER_MEM_SPIKE_MAX_SAMPLES})")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_MEM_SUSTAINED_FAIL:-0}" -eq 1 ]; then
-        reasons_ref+=("memória scheduler > ${STABILITY_SCHEDULER_MEM_MIB_MAX} MiB sustentada pós warm-up")
+        _stability_fail_reasons+=("memória scheduler > ${STABILITY_SCHEDULER_MEM_MIB_MAX} MiB sustentada pós warm-up")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_PIDS_SPIKE_SAMPLES:-0}" -gt "$STABILITY_SCHEDULER_PIDS_SPIKE_MAX_SAMPLES" ]; then
-        reasons_ref+=("picos PIDs scheduler > ${STABILITY_SCHEDULER_PIDS_MAX} em ${STABILITY_EVAL_PIDS_SPIKE_SAMPLES} amostras")
+        _stability_fail_reasons+=("picos PIDs scheduler > ${STABILITY_SCHEDULER_PIDS_MAX} em ${STABILITY_EVAL_PIDS_SPIKE_SAMPLES} amostras")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_PIDS_HARD_MAX:-0}" -gt "$STABILITY_SCHEDULER_PIDS_SPIKE" ]; then
-        reasons_ref+=("PIDs scheduler máximo ${STABILITY_EVAL_PIDS_HARD_MAX} > ${STABILITY_SCHEDULER_PIDS_SPIKE}")
+        _stability_fail_reasons+=("PIDs scheduler máximo ${STABILITY_EVAL_PIDS_HARD_MAX} > ${STABILITY_SCHEDULER_PIDS_SPIKE}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_SCHEDULE_WORK_MIN:- -1}" -lt 0 ] || [ "${STABILITY_EVAL_SCHEDULE_WORK_MAX:- -1}" -lt 0 ]; then
-        reasons_ref+=("schedule:work sem medições válidas")
+        _stability_fail_reasons+=("schedule:work sem medições válidas")
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     elif [ "${STABILITY_EVAL_SCHEDULE_WORK_MAX:-0}" -ne "$STABILITY_SCHEDULE_WORK_EXACT" ] || [ "${STABILITY_EVAL_SCHEDULE_WORK_MIN:-0}" -ne "$STABILITY_SCHEDULE_WORK_EXACT" ]; then
-        reasons_ref+=("schedule:work deve ser ${STABILITY_SCHEDULE_WORK_EXACT} (min=${STABILITY_EVAL_SCHEDULE_WORK_MIN:-NA} max=${STABILITY_EVAL_SCHEDULE_WORK_MAX:-NA})")
+        _stability_fail_reasons+=("schedule:work deve ser ${STABILITY_SCHEDULE_WORK_EXACT} (min=${STABILITY_EVAL_SCHEDULE_WORK_MIN:-NA} max=${STABILITY_EVAL_SCHEDULE_WORK_MAX:-NA})")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_SCHEDULE_RUN_PEAK:-0}" -gt "$STABILITY_SCHEDULE_RUN_PEAK_MAX" ]; then
-        reasons_ref+=("schedule:run pico ${STABILITY_EVAL_SCHEDULE_RUN_PEAK} > ${STABILITY_SCHEDULE_RUN_PEAK_MAX}")
+        _stability_fail_reasons+=("schedule:run pico ${STABILITY_EVAL_SCHEDULE_RUN_PEAK} > ${STABILITY_SCHEDULE_RUN_PEAK_MAX}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     elif [ "${STABILITY_EVAL_SCHEDULE_RUN_PEAK_SAMPLES:-0}" -gt "$STABILITY_SCHEDULE_RUN_PEAK_MAX_SAMPLES" ]; then
-        reasons_ref+=("schedule:run em ${STABILITY_SCHEDULE_RUN_PEAK_MAX} demasiadas vezes (${STABILITY_EVAL_SCHEDULE_RUN_PEAK_SAMPLES} amostras)")
+        _stability_fail_reasons+=("schedule:run em ${STABILITY_SCHEDULE_RUN_PEAK_MAX} demasiadas vezes (${STABILITY_EVAL_SCHEDULE_RUN_PEAK_SAMPLES} amostras)")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "$pulse_driver" = storage ] && [ "${STABILITY_EVAL_PULSE_WORK_MAX:-0}" -gt 0 ]; then
-        reasons_ref+=("pulse:work detectado com ingest storage (máx ${STABILITY_EVAL_PULSE_WORK_MAX})")
+        _stability_fail_reasons+=("pulse:work detectado com ingest storage (máx ${STABILITY_EVAL_PULSE_WORK_MAX})")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_PULSE_CONTAINERS_MAX:-0}" -gt 0 ] && [ "$pulse_driver" = storage ]; then
-        reasons_ref+=("containers pulse activos: ${STABILITY_EVAL_PULSE_CONTAINERS_MAX}")
+        _stability_fail_reasons+=("containers pulse activos: ${STABILITY_EVAL_PULSE_CONTAINERS_MAX}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_OOM_DELTA:-0}" != NA ] && [ "${STABILITY_EVAL_OOM_DELTA:-0}" -gt 0 ]; then
-        reasons_ref+=("novos eventos OOM no kernel durante o teste: +${STABILITY_EVAL_OOM_DELTA}")
+        _stability_fail_reasons+=("novos eventos OOM no kernel durante o teste: +${STABILITY_EVAL_OOM_DELTA}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_OOM_DELTA:-NA}" = NA ]; then
-        reasons_ref+=("OOM kernel indisponível (dmesg) — evidência incompleta")
+        _stability_fail_reasons+=("OOM kernel indisponível (dmesg) — evidência incompleta")
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     fi
     if [ "${STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES:-0}" -gt 0 ]; then
-        reasons_ref+=("falhas de saúde persistentes: ${STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES}")
+        _stability_fail_reasons+=("falhas de saúde persistentes: ${STABILITY_EVAL_PERSISTENT_HEALTH_FAILURES}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_UNEXPECTED_RESTARTS:-0}" -gt 0 ]; then
-        reasons_ref+=("reinícios inesperados (incl. queue): ${STABILITY_EVAL_UNEXPECTED_RESTARTS}")
+        _stability_fail_reasons+=("reinícios inesperados (incl. queue): ${STABILITY_EVAL_UNEXPECTED_RESTARTS}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_UNKNOWN_RESTARTS:-0}" -gt 0 ]; then
-        reasons_ref+=("reinícios não classificados: ${STABILITY_EVAL_UNKNOWN_RESTARTS}")
+        _stability_fail_reasons+=("reinícios não classificados: ${STABILITY_EVAL_UNKNOWN_RESTARTS}")
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     fi
     if [ "${STABILITY_EVAL_EVENT_COLLECTION_ERRORS:-0}" -gt 0 ]; then
-        reasons_ref+=("erros na coleta de eventos Docker: ${STABILITY_EVAL_EVENT_COLLECTION_ERRORS}")
+        _stability_fail_reasons+=("erros na coleta de eventos Docker: ${STABILITY_EVAL_EVENT_COLLECTION_ERRORS}")
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     fi
     if [ "${STABILITY_EVAL_EVIDENCE_COMPLETE:-1}" -eq 0 ]; then
-        reasons_ref+=("evidência obrigatória incompleta (eventos/reinícios)")
+        _stability_fail_reasons+=("evidência obrigatória incompleta (eventos/reinícios)")
         STABILITY_VERDICT="INCONCLUSIVE"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_INCONCLUSIVE
     fi
     if [ "${STABILITY_EVAL_CONTAINER_REPLACEMENTS:-0}" -gt 0 ]; then
-        reasons_ref+=("substituição inesperada de containers: ${STABILITY_EVAL_CONTAINER_REPLACEMENTS}")
+        _stability_fail_reasons+=("substituição inesperada de containers: ${STABILITY_EVAL_CONTAINER_REPLACEMENTS}")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_SCHEDULER_UNHEALTHY:-0}" -gt 0 ]; then
-        reasons_ref+=("scheduler unhealthy em ${STABILITY_EVAL_SCHEDULER_UNHEALTHY} amostras pós warm-up")
+        _stability_fail_reasons+=("scheduler unhealthy em ${STABILITY_EVAL_SCHEDULER_UNHEALTHY} amostras pós warm-up")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_LIMITS_OK:-1}" -eq 0 ]; then
-        reasons_ref+=("limites HostConfig não validados no scheduler")
+        _stability_fail_reasons+=("limites HostConfig não validados no scheduler")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
     if [ "${STABILITY_EVAL_NETWORK_OK:-1}" -eq 0 ]; then
-        reasons_ref+=("isolamento rede backend comprometido")
+        _stability_fail_reasons+=("isolamento rede backend comprometido")
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi
 
-    if [ "$STABILITY_VERDICT" = "PASS" ] && [ "${#reasons_ref[@]}" -gt 0 ]; then
+    if [ "$STABILITY_VERDICT" = "PASS" ] && [ "${#_stability_fail_reasons[@]}" -gt 0 ]; then
         STABILITY_VERDICT="FAIL"
         STABILITY_VERDICT_CODE=$STABILITY_STATUS_FAIL
     fi

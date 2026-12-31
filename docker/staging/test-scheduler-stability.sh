@@ -254,6 +254,9 @@ collect_sample() {
   pulse_n="$(stability_pulse_container_count "$PROJECT")"
   host_mem="$(stability_host_mem_snapshot)"
   q_hb="$(stability_queue_heartbeat_ts "$redis_cid" "$REDIS_PASSWORD" "$ENV_FILE")"
+  if [ "$q_hb" = NA ] || [ "$q_hb" = AMBIG ] || [ "$q_hb" = STALE ]; then
+    coll_err=1
+  fi
 
   coll_fields="$(stability_collection_error_fields "$mem" "$cpu" "$pids" "$threads" "$sw" "$sr" "$pw")"
   for v in mem cpu pids threads sw sr pw; do
@@ -265,18 +268,23 @@ collect_sample() {
   unhealthy=0
   sched_health="healthy"
   local -A svc_health=()
+  local health_rows=""
+  if ! health_rows="$(stability_service_health_rows COMPOSE 2>>"$SUMMARY_TXT")"; then
+    coll_err=1
+    health_rows=""
+  fi
   while IFS=$'\t' read -r svc h st; do
     [ -z "${svc:-}" ] && continue
     norm="$(stability_normalize_health "$h")"
     svc_health[$svc]="$norm"
     case "$norm" in
-      healthy) ;;
+      healthy|no-healthcheck) ;;
       *)
         unhealthy=$((unhealthy + 1))
         [ "$svc" = scheduler ] && sched_health="$norm"
         ;;
     esac
-  done < <(stability_service_health_rows COMPOSE)
+  done <<< "$health_rows"
 
   health_args=()
   for k in "${!svc_health[@]}"; do

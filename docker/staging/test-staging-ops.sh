@@ -33,6 +33,8 @@ bash -n "${ROOT}/docker/staging/staging-compose-lib.sh"
 bash -n "${ROOT}/docker/staging/scheduler-stability-lib.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
+bash -n "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
 bash -n "${ROOT}/docker/staging/test-scheduler-failure-docker.sh"
 bash -n "${ROOT}/docker/staging/scan-staging-homolog-images.sh"
 bash -n "${ROOT}/docker/staging/test-staging-homolog-scan.sh"
@@ -223,10 +225,16 @@ echo "==> scheduler stability selftest"
 # PR #32: proc count via tr+NUL (dash/BusyBox) — ver stability-count-artisan.sh
 bash "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 
+echo "==> scheduler stability lib negative"
+bash "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
+
 echo "==> scheduler stability docker (opcional)"
 bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
 
 echo "==> scheduler stability queue recycle (teste acelerado)"
 bash "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
+
+echo "==> scheduler stability preflight docker (opcional, stack descartável)"
+bash "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
 
 echo "OK: test-staging-ops.sh"

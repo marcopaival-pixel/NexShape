@@ -106,6 +106,12 @@ pfx="$(stability_laravel_redis_prefix "${ROOT}/docker/env.staging.example")"
 echo "prefix=${pfx}"
 echo OK proc
 
+echo "==> normalize_health"
+[ "$(stability_normalize_health '')" = unknown ] || fail "empty health"
+[ "$(stability_normalize_health healthy)" = healthy ] || fail "healthy"
+[ "$(stability_normalize_health HEALTHY)" = healthy ] || fail "healthy upper"
+echo OK normalize_health
+
 echo "==> dedupe fail reasons"
 reasons=("a" "b" "a")
 stability_dedupe_reasons reasons
