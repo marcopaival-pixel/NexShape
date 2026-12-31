@@ -3,9 +3,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-IMAGE="${NEXSHAPE_PHP_IMAGE:-}"
+IMAGE="${NEXSHAPE_PHP_IMAGE:-${NEXSHAPE_CI_PHP_IMAGE:-}}"
+
+# shellcheck source=docker/staging/ci-synthetic-staging-env.sh
+. "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
 
 if ! command -v docker >/dev/null 2>&1; then
+  staging_ci_forbid_skip "scheduler preflight docker"
   echo "SKIP: docker indisponível"
   exit 0
 fi
@@ -33,12 +37,15 @@ PROJECT_NAME="$PROJECT"
 export NEXSHAPE_STAGING_PROJECT="$PROJECT"
 staging_admin_build_compose_cmd
 
-if ! docker image inspect "${NEXSHAPE_CI_PHP_IMAGE:-nexshape-production-php:alpine-0bfc4c0}" >/dev/null 2>&1; then
+if ! docker image inspect "${NEXSHAPE_CI_PHP_IMAGE:-nexshape-production-php:alpine-fc9d812}" >/dev/null 2>&1; then
   if [ -z "$IMAGE" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    staging_ci_forbid_skip "imagens NexShape para preflight compose descartável"
     echo "SKIP: imagens NexShape ausentes — execute test-scheduler-stability-lib-negative.sh"
     exit 0
   fi
   export NEXSHAPE_PHP_IMAGE="$IMAGE"
+else
+  export NEXSHAPE_PHP_IMAGE="${NEXSHAPE_CI_PHP_IMAGE:-$IMAGE}"
 fi
 
 tear_down() {

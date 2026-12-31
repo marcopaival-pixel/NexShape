@@ -106,3 +106,6 @@ scripts/homolog-status.csv
 # Hospedagem local
 .ftpquota
 
+# CI staging (worktree temporário para build fc9d812)
+.ci-worktree-fc9d812/
+

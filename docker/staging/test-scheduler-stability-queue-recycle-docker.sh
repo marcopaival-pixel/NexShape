@@ -5,7 +5,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FIX="${ROOT}/docker/staging/fixtures/stability-queue-recycle"
-IMAGE="${NEXSHAPE_PHP_IMAGE:-}"
+IMAGE="${NEXSHAPE_PHP_IMAGE:-${NEXSHAPE_CI_PHP_IMAGE:-}}"
+
+# shellcheck source=docker/staging/ci-synthetic-staging-env.sh
+. "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
 
 echo "==> queue recycle (fixture + stability_analyze_run.py)"
 PYTHONPATH="${ROOT}/docker/staging" python3 -c "
@@ -56,11 +59,13 @@ print('OK not_observed')
 "
 
 if ! command -v docker >/dev/null 2>&1; then
+  staging_ci_forbid_skip "queue recycle docker após fixtures Python"
   echo "SKIP: docker indisponível (fixtures Python OK)"
   exit 0
 fi
 
 if [ -z "$IMAGE" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  staging_ci_forbid_skip "NEXSHAPE_PHP_IMAGE para reciclagem queue docker"
   echo "SKIP: NEXSHAPE_PHP_IMAGE — reciclagem acelerada em Docker opcional"
   exit 0
 fi
@@ -79,6 +84,7 @@ cid="$(docker run -d --init \
   "$IMAGE" php artisan queue:work redis --sleep=1 --tries=1 --max-time=8 --no-interaction 2>/dev/null || true)"
 
 if [ -z "$cid" ]; then
+  staging_ci_forbid_skip "queue:work com driver redis na imagem NexShape"
   echo "SKIP: queue:work redis sem Redis no CI"
   exit 0
 fi

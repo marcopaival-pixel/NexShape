@@ -51,11 +51,16 @@ bash -n "${ROOT}/docker/staging/staging-proxy-network-reconcile.sh"
 bash -n "${ROOT}/docker/staging/staging-https-env-lib.sh"
 bash -n "${ROOT}/docker/staging/test-staging-resource-limits.sh"
 bash -n "${ROOT}/docker/staging/regenerate-compose-fixtures.sh"
+bash -n "${ROOT}/docker/staging/staging-compose-diagnose.sh"
+bash -n "${ROOT}/docker/staging/test-staging-compose-merge-negative.sh"
 bash -n "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
 bash -n "${ROOT}/docker/staging/test-staging-compose-merge.sh"
 bash -n "${ROOT}/docker/staging/test-staging-allowlist-fc9d812.sh"
 bash -n "${ROOT}/docker/staging/validate-docker-hostconfig.sh"
+bash -n "${ROOT}/docker/staging/ci-provision-fc9d812-images.sh"
+bash -n "${ROOT}/docker/staging/test-staging-debug-bootstrap.sh"
+bash -n "${ROOT}/docker/staging/test-staging-rollback-https-ci.sh"
 echo OK syntax
 
 # shellcheck source=docker/staging/ci-synthetic-staging-env.sh
@@ -233,6 +238,9 @@ echo OK tags
 echo "==> ci synthetic env (provision/cleanup)"
 bash "${ROOT}/docker/staging/test-staging-ci-synthetic-env.sh"
 
+echo "==> compose merge negative (fixtures/diagnose)"
+bash "${ROOT}/docker/staging/test-staging-compose-merge-negative.sh"
+
 echo "==> compose merge (docker, se disponível)"
 export NEXSHAPE_STAGING_REQUIRE_RESOURCE_LIMITS=1
 bash "${ROOT}/docker/staging/test-staging-compose-merge.sh"
@@ -250,8 +258,13 @@ bash "${ROOT}/docker/staging/test-scheduler-stability-accelerated-modalities.sh"
 echo "==> scheduler stability lib negative"
 bash "${ROOT}/docker/staging/test-scheduler-stability-lib-negative.sh"
 
+_ci_php_image="${NEXSHAPE_CI_PHP_IMAGE:-nexshape-production-php:alpine-fc9d812}"
+
+run_sched_docker() {
+    env NEXSHAPE_PHP_IMAGE="$_ci_php_image" NEXSHAPE_CI_PHP_IMAGE="$_ci_php_image" bash "$@"
+}
+
 echo "==> scheduler stability proc uid (Docker obrigatorio)"
-export NEXSHAPE_PHP_IMAGE="${NEXSHAPE_PHP_IMAGE:-${NEXSHAPE_CI_PHP_IMAGE:-}}"
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
     if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
         echo "FATAL: Docker obrigatório no CI para test-scheduler-stability-proc-uid-docker.sh" >&2
@@ -259,17 +272,23 @@ if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
     fi
     echo "SKIP: Docker indisponível — proc uid fixture (CI Linux executa)"
 else
-    bash "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
+    run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-proc-uid-docker.sh"
 fi
 
 echo "==> scheduler stability docker (opcional)"
-bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
+run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
 
 echo "==> scheduler stability queue recycle (teste acelerado)"
-bash "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
+run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-queue-recycle-docker.sh"
 
-echo "==> scheduler stability preflight docker (opcional, stack descartável)"
-bash "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
+echo "==> scheduler stability preflight docker (stack descartável)"
+run_sched_docker "${ROOT}/docker/staging/test-scheduler-stability-preflight-docker.sh"
+
+echo "==> debug-bootstrap (bloqueio remoto)"
+run_sched_docker "${ROOT}/docker/staging/test-staging-debug-bootstrap.sh"
+
+echo "==> rollback HTTPS (CI dry-run traefik + env)"
+bash "${ROOT}/docker/staging/test-staging-rollback-https-ci.sh"
 
 echo "==> ingress HTTPS (validadores)"
 bash "${ROOT}/docker/staging/test-staging-ingress.sh"

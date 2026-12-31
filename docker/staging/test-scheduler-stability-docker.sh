@@ -3,11 +3,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-IMAGE="${NEXSHAPE_PHP_IMAGE:-}"
+IMAGE="${NEXSHAPE_PHP_IMAGE:-${NEXSHAPE_CI_PHP_IMAGE:-}}"
 FIX="${ROOT}/docker/staging/fixtures/stability-proc"
 COUNT_SH="${ROOT}/docker/staging/stability-count-artisan.sh"
 
+# shellcheck source=docker/staging/ci-synthetic-staging-env.sh
+. "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
+
 if ! command -v docker >/dev/null 2>&1; then
+  staging_ci_forbid_skip "scheduler stability docker"
   echo "SKIP: docker indisponível"
   exit 0
 fi
@@ -42,6 +46,7 @@ docker run --rm \
   '
 
 if [ -z "$IMAGE" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  staging_ci_forbid_skip "NEXSHAPE_PHP_IMAGE real (schedule:work /proc)"
   echo "SKIP: NEXSHAPE_PHP_IMAGE não definida — Alpine/busybox validado"
   exit 0
 fi
@@ -77,6 +82,7 @@ cid="$(docker run -d --init \
   "$IMAGE" php artisan queue:work redis --sleep=1 --tries=1 --max-time=8 --no-interaction 2>/dev/null || true)"
 
 if [ -z "$cid" ]; then
+  staging_ci_forbid_skip "queue:work redis na imagem NexShape"
   echo "SKIP: queue:work redis indisponível sem Redis"
   exit 0
 fi
