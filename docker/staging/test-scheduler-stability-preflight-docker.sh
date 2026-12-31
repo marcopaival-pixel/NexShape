@@ -67,8 +67,12 @@ export NEXSHAPE_STAGING_ENV_FILE="$ENV_FILE"
 env NEXSHAPE_STAGING_PROJECT="$PROJECT" STAGING_COMPOSE_PROJECT_NAME="$PROJECT" \
     bash "${ROOT}/docker/staging/test-scheduler-stability.sh" --preflight-only
 
-echo "==> Run rápido 5 min"
-env NEXSHAPE_STAGING_PROJECT="$PROJECT" STAGING_COMPOSE_PROJECT_NAME="$PROJECT" \
-    bash "${ROOT}/docker/staging/test-scheduler-stability.sh" 5 60
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  echo "OK: CI — apenas preflight (run 5 min INCONCLUSIVE não bloqueia; homolog 60 min permanece na VPS)"
+else
+  echo "==> Run rápido 5 min"
+  env NEXSHAPE_STAGING_PROJECT="$PROJECT" STAGING_COMPOSE_PROJECT_NAME="$PROJECT" \
+      bash "${ROOT}/docker/staging/test-scheduler-stability.sh" 5 60
+fi
 
 echo "OK: test-scheduler-stability-preflight-docker.sh"
