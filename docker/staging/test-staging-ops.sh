@@ -222,4 +222,7 @@ bash "${ROOT}/docker/staging/test-staging-compose-merge.sh"
 echo "==> scheduler stability selftest"
 bash "${ROOT}/docker/staging/test-scheduler-stability-selftest.sh"
 
+echo "==> scheduler stability docker (opcional)"
+bash "${ROOT}/docker/staging/test-scheduler-stability-docker.sh"
+
 echo "OK: test-staging-ops.sh"

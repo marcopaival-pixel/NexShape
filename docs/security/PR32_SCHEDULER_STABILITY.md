@@ -1,0 +1,57 @@
+# PR #32 — Estabilidade scheduler e reciclagem queue
+
+## Causa raiz (falso FAIL em bba7944)
+
+| Sintoma observado | Causa |
+|-------------------|--------|
+| `schedule_work_min/max=4` | `stability_count_artisan` usava `grep` na linha de comando (`ps args`), contando docker-init, shells do entrypoint e o PHP real. |
+| `restart_delta=1` → FAIL | Qualquer incremento de `RestartCount` era tratado como reinício inesperado. |
+| `unhealthy_services_max=1` | Transição breve do `queue` durante reciclagem `--max-time=3600` era indistinguível de falha persistente. |
+
+**Hipótese confirmada:** reciclagem programada do worker queue (~1 h), com gap de heartbeat ~61 s (00:18:01 → 00:19:02 UTC), sem OOM.
+
+## Correção
+
+- Contagem de workers: `stability-count-artisan.sh` / `stability-thread-count.sh` via `/proc` (`comm`, `exe`, argv `\0`).
+- Coleta contínua: `docker events` → `docker-events.jsonl` durante o teste.
+- Análise: `stability_events.py` + `stability_analyze_run.py` (esperada / inesperada / desconhecida; janela de recuperação 120 s só para `queue`).
+- Relatórios: campos novos em `summary.json` / `summary.txt` / `report.txt` (terminal via `tee`).
+
+## Rebuild de imagens
+
+**Não necessário** — alterações só em scripts/docs/testes administrativos. Manter `nexshape-production-php:alpine-fc9d812` e demais tags na VPS.
+
+## VPS — actualização administrativa
+
+```bash
+cd /caminho/NexShape
+git fetch origin
+git checkout <SHA-merge-PR-32>
+unset NEXSHAPE_STAGING_PROJECT COMPOSE_PROFILES
+export NEXSHAPE_STABILITY_EVIDENCE=/root/nexshape-security/stability-scheduler-$(git rev-parse --short HEAD)
+bash docker/staging/test-scheduler-stability.sh 60 60
+test "$(jq -r .exit_code "$NEXSHAPE_STABILITY_EVIDENCE"/scheduler-stability-*/summary.json | tail -1)" -eq 0
+```
+
+Homologação **só** após este run real com PASS.
+
+## Testes CI
+
+- `bash docker/staging/test-scheduler-stability-selftest.sh`
+- `bash docker/staging/test-stability-events-selftest.py`
+- `bash docker/staging/test-scheduler-stability-docker.sh` (opcional se Docker + imagem local)
+
+## Ficheiros alterados (PR)
+
+- `docker/staging/scheduler-stability-lib.sh`
+- `docker/staging/test-scheduler-stability.sh`
+- `docker/staging/stability-count-artisan.sh` (novo)
+- `docker/staging/stability-thread-count.sh` (novo)
+- `docker/staging/stability_events.py` (novo)
+- `docker/staging/stability_analyze_run.py` (novo)
+- `docker/staging/test-scheduler-stability-selftest.sh`
+- `docker/staging/test-stability-events-selftest.py` (novo)
+- `docker/staging/test-scheduler-stability-docker.sh` (novo)
+- `docker/staging/fixtures/stability-proc/*` (novo)
+- `docker/staging/test-staging-ops.sh`
+- `docs/VPS_SCHEDULER_ROLLOUT.md`, `docs/security/STAGING_HOMOLOGATION_PLAN.md`, este ficheiro
