@@ -60,6 +60,21 @@ class StabilityEventsTest(unittest.TestCase):
         self.assertTrue(is_container_exec_die_only(ev))
         self.assertFalse(container_die_event(ev))
 
+    def test_queue_recycle_not_observed(self):
+        res = analyze_stability(
+            events=[],
+            queue_container_ids=["cid1"],
+            queue_started_at={"cid1": 0.0},
+            queue_inspect={"Config": {"Cmd": ["php", "artisan", "queue:work", "--max-time=3600"]}},
+            health_rows=[],
+            heartbeat_samples=[],
+            oom_delta=0,
+            restart_delta_queue=0,
+        )
+        self.assertFalse(res.queue_recycle_observed)
+        self.assertEqual(res.queue_recycle_status, "not_observed")
+        self.assertEqual(res.unknown_restarts, 0)
+
     def test_expected_queue_recycle(self):
         cid = "abc123deadbeef"
         events = [

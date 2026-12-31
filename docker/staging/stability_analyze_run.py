@@ -55,16 +55,19 @@ def main() -> int:
 
     events_path = Path(args.events)
     if not events_path.is_file():
+        missing_restart = max(0, args.restart_delta_queue)
         payload = {
             "expected_recycles": 0,
             "unexpected_restarts": 0,
-            "unknown_restarts": max(0, args.restart_delta_queue),
+            "unknown_restarts": missing_restart,
             "queue_recovery_seconds": None,
             "queue_heartbeat_gap_seconds": None,
             "transient_health_events": 0,
             "persistent_health_failures": 0,
-            "event_collection_errors": 1 if args.restart_delta_queue else 0,
-            "evidence_complete": False,
+            "event_collection_errors": 1,
+            "evidence_complete": missing_restart == 0,
+            "queue_recycle_observed": False,
+            "queue_recycle_status": "not_observed" if missing_restart == 0 else "observed_unknown",
             "notes": ["ficheiro docker-events ausente"],
             "episodes": [],
         }

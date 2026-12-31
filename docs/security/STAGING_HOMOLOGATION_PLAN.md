@@ -146,7 +146,7 @@ Registrar cada teste em `NEXSHAPE_STAGING_EVIDENCE` (screenshot, log, comando + 
 | C6 | IA | Chamada com crédito teste ou mock | Log audit |
 | C7 | Upload GD/EXIF | JPEG/PNG + thumb | Path `storage/app` |
 | C8 | PDF | Documento com fontes | PDF válido |
-| C9 | Filas / schedule | `queue:work` processa job; `schedule:work` único (contagem `/proc`); `schedule:list` **sem** `pulse:work`; overlays rede+limites; reciclagem `queue` por `--max-time=3600` tolerada com evidência; `test-scheduler-stability.sh` ≥60 min exit **0** (PASS) | `samples.tsv`, `summary.json`, `report.txt`, `docker-events.jsonl`, `restart-analysis.json` |
+| C9 | Filas / schedule | `queue:work` processa job; `schedule:work` único (contagem `/proc`); `schedule:list` **sem** `pulse:work`; overlays rede+limites; reciclagem `queue` com evidência ou `not_observed`; homologação **só** com `test-scheduler-stability.sh` **≥60 min** e `homologation_complete_equivalent=true` (modalidades 5/30 min para smoke, não substituem 60 min) | `samples.tsv`, `summary.json`, `report.txt`, `docker-events.jsonl`, `restart-analysis.json` |
 | C10 | Reverb | WS `127.0.0.1:18082` | Cliente conecta |
 | C11 | HTTPS / cURL | TLS para API externa | Sem erro SSL |
 | C12 | Redis | cache/fila/sessão | `redis-cli` keys |

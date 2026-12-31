@@ -132,6 +132,8 @@ class AnalysisResult:
     persistent_health_failures: int = 0
     event_collection_errors: int = 0
     evidence_complete: bool = True
+    queue_recycle_observed: bool = False
+    queue_recycle_status: str = "not_observed"
     episodes: list[RestartEpisode] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
@@ -403,6 +405,23 @@ def analyze_stability(
     res.transient_health_events = t
     res.persistent_health_failures = p
 
+    if restart_delta_queue == 0 and not episodes:
+        res.queue_recycle_observed = False
+        res.queue_recycle_status = "not_observed"
+        res.notes.append("reciclagem programada do queue não observada na janela do teste")
+    elif res.expected_recycles > 0:
+        res.queue_recycle_observed = True
+        res.queue_recycle_status = "observed_expected"
+    elif res.unexpected_restarts > 0:
+        res.queue_recycle_observed = True
+        res.queue_recycle_status = "observed_unexpected"
+    elif res.unknown_restarts > 0 or episodes:
+        res.queue_recycle_observed = True
+        res.queue_recycle_status = "observed_unknown"
+    else:
+        res.queue_recycle_observed = False
+        res.queue_recycle_status = "not_observed"
+
     return res
 
 
@@ -417,6 +436,8 @@ def merge_verdict_flags(result: AnalysisResult) -> dict[str, Any]:
         "persistent_health_failures": result.persistent_health_failures,
         "event_collection_errors": result.event_collection_errors,
         "evidence_complete": result.evidence_complete,
+        "queue_recycle_observed": result.queue_recycle_observed,
+        "queue_recycle_status": result.queue_recycle_status,
         "notes": result.notes,
         "episodes": [
             {

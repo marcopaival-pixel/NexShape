@@ -30,6 +30,14 @@
 
 **Não necessário** — alterações só em scripts/docs/testes administrativos. Manter `nexshape-production-php:alpine-fc9d812` e demais tags na VPS.
 
+## Modalidades de duração
+
+- **Rápido:** `bash docker/staging/test-scheduler-stability.sh 5 60`
+- **Intermédio:** `… 30 60`
+- **Completo (padrão / homologação):** `… 60 60` ou mais
+
+Campos em `summary.json`: `modality`, `duration_min_requested`, `effective_duration_sec`, `homologation_complete_equivalent`, `queue_recycle_status` (`not_observed` se não houve reinício do queue na janela).
+
 ## VPS — actualização administrativa
 
 ```bash

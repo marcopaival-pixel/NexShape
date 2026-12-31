@@ -22,10 +22,17 @@ expect_rc() {
 }
 
 echo "==> validate_args"
-expect_rc 2 stability_validate_args 59 60
+expect_rc 2 stability_validate_args 4 60
 expect_rc 2 stability_validate_args 60 4
+expect_rc 0 stability_validate_args 5 60
+expect_rc 0 stability_validate_args 30 60
 expect_rc 0 stability_validate_args 60 60
 expect_rc 0 stability_validate_args 120 60
+[ "$(stability_modality_from_duration 5)" = quick ] || fail "modality 5"
+[ "$(stability_modality_from_duration 30)" = intermediate ] || fail "modality 30"
+[ "$(stability_modality_from_duration 60)" = full ] || fail "modality 60"
+[ "$(stability_min_useful_samples 5 60)" -eq 2 ] || fail "min samples 5min"
+[ "$(stability_min_useful_samples 60 60)" -eq 57 ] || fail "min samples 60min"
 echo OK validate_args
 
 echo "==> mem spike / sustained"
@@ -122,6 +129,10 @@ STABILITY_EVAL_CONTAINER_REPLACEMENTS=0
 STABILITY_EVAL_SCHEDULER_UNHEALTHY=0
 STABILITY_EVAL_LIMITS_OK=1
 STABILITY_EVAL_NETWORK_OK=1
+STABILITY_EVAL_HOMOLOGATION_COMPLETE=1
+STABILITY_RUN_DURATION_MIN=60
+STABILITY_RUN_INTERVAL_SEC=60
+STABILITY_RUN_MODALITY=full
 stability_finalize_verdict storage 60 0 0 reasons
 [ "$STABILITY_VERDICT" = "PASS" ] || fail "expected PASS got $STABILITY_VERDICT"
 
