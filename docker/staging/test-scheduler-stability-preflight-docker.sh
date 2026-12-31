@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Pré-voo e run rápido (5 min) em Compose descartável — não altera stack staging na VPS.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+IMAGE="${NEXSHAPE_PHP_IMAGE:-}"
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "SKIP: docker indisponível"
+  exit 0
+fi
+
+# shellcheck source=docker/staging/ci-synthetic-staging-env.sh
+. "${ROOT}/docker/staging/ci-synthetic-staging-env.sh"
+STAGING_REPO_ROOT="$ROOT"
+staging_ci_provision_canonical_env_if_missing
+cleanup() {
+  staging_ci_cleanup_provisioned_canonical_env
+}
+trap cleanup EXIT
+
+# shellcheck source=docker/staging/staging-compose-lib.sh
+. "${ROOT}/docker/staging/staging-compose-lib.sh"
+export STAGING_REPO_ROOT="$ROOT"
+# shellcheck source=docker/staging/staging-guards.sh
+. "${ROOT}/docker/staging/staging-guards.sh"
+
+PROJECT="nexshape-stability-disposable-$$"
+ENV_FILE="$(staging_ci_canonical_env_path)"
+export ENV_FILE
+staging_admin_entry_init
+PROJECT_NAME="$PROJECT"
+export NEXSHAPE_STAGING_PROJECT="$PROJECT"
+staging_admin_build_compose_cmd
+
+if ! docker image inspect "${NEXSHAPE_CI_PHP_IMAGE:-nexshape-production-php:alpine-0bfc4c0}" >/dev/null 2>&1; then
+  if [ -z "$IMAGE" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    echo "SKIP: imagens NexShape ausentes — execute test-scheduler-stability-lib-negative.sh"
+    exit 0
+  fi
+  export NEXSHAPE_PHP_IMAGE="$IMAGE"
+fi
+
+tear_down() {
+  COMPOSE=( "${STAGING_COMPOSE_CMD[@]}" )
+  "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+}
+
+trap 'tear_down; cleanup' EXIT
+
+echo "==> Subindo stack descartável (${PROJECT})"
+COMPOSE=( "${STAGING_COMPOSE_CMD[@]}" )
+"${COMPOSE[@]}" up -d --wait >/dev/null
+
+echo "==> Pré-voo (--preflight-only)"
+export NEXSHAPE_STABILITY_EVIDENCE="${TMPDIR:-/tmp}/nexshape-stability-preflight-$$"
+export NEXSHAPE_STAGING_PROJECT="$PROJECT"
+export NEXSHAPE_STAGING_ENV_FILE="$ENV_FILE"
+bash "${ROOT}/docker/staging/test-scheduler-stability.sh" --preflight-only
+
+echo "==> Run rápido 5 min"
+bash "${ROOT}/docker/staging/test-scheduler-stability.sh" 5 60
+
+echo "OK: test-scheduler-stability-preflight-docker.sh"
