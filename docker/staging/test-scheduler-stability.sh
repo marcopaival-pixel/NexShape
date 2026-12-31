@@ -1,18 +1,46 @@
 #!/usr/bin/env bash
 # Teste de estabilidade do scheduler (VPS/lab).
-# Uso: test-scheduler-stability.sh [duracao_min=60] [intervalo_seg=60]
+# Uso: test-scheduler-stability.sh [--preflight-only] [duracao_min=60] [intervalo_seg=60]
 # Modalidades: 5–29 min rápido | 30–59 intermediário | >=60 completo (homologação; padrão 60).
 # Exit: 0 PASS | 1 FAIL | 2 INTERRUPTED | 3 INCONCLUSIVE
 # Não faz deploy, prune nem altera volumes.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-DURATION_MIN="${1:-60}"
-INTERVAL_SEC="${2:-60}"
+PREFLIGHT_ONLY=0
+DURATION_MIN=60
+INTERVAL_SEC=60
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --preflight-only)
+      PREFLIGHT_ONLY=1
+      shift
+      ;;
+    --help|-h)
+      echo "Uso: test-scheduler-stability.sh [--preflight-only] [duracao_min=60] [intervalo_seg=60]"
+      exit 0
+      ;;
+    *)
+      if [ "$DURATION_MIN" = 60 ] && [[ "$1" =~ ^[0-9]+$ ]]; then
+        DURATION_MIN="$1"
+        shift
+        if [ $# -gt 0 ] && [[ "$1" =~ ^[0-9]+$ ]]; then
+          INTERVAL_SEC="$1"
+          shift
+        fi
+      else
+        echo "ERRO: argumento desconhecido: $1" >&2
+        exit 2
+      fi
+      ;;
+  esac
+done
 
 # shellcheck source=docker/staging/scheduler-stability-lib.sh
 . "${REPO_ROOT}/docker/staging/scheduler-stability-lib.sh"
-stability_validate_args "$DURATION_MIN" "$INTERVAL_SEC"
+if [ "$PREFLIGHT_ONLY" -eq 0 ]; then
+  stability_validate_args "$DURATION_MIN" "$INTERVAL_SEC"
+fi
 MODALITY="$STABILITY_RUN_MODALITY"
 MODALITY_LABEL="$(stability_modality_label_pt "$DURATION_MIN")"
 HOMOLOGATION_COMPLETE=0
@@ -122,7 +150,7 @@ record_service_baseline() {
   done
 }
 
-echo -e "ts\tscheduler_cid\tscheduler_mem_mib\tscheduler_cpu_pct\tscheduler_pids\tscheduler_threads\tschedule_work\tschedule_run\tpulse_work\tpulse_containers\tunhealthy_services\tcollection_error\tqueue_heartbeat_ts\thost_mem\trc_delta\toom_delta" >"$REPORT"
+echo -e "ts\tscheduler_cid\tscheduler_mem_mib\tscheduler_cpu_pct\tscheduler_pids\tscheduler_threads\tschedule_work\tschedule_run\tpulse_work\tpulse_containers\tunhealthy_services\tcollection_error\tcollection_fields_failed\tqueue_heartbeat_ts\thost_mem\trc_delta\toom_delta" >"$REPORT"
 
 {
   echo "Coleta ${DURATION_MIN} min / ${INTERVAL_SEC}s → ${RUN_DIR}"
@@ -135,6 +163,25 @@ echo -e "ts\tscheduler_cid\tscheduler_mem_mib\tscheduler_cpu_pct\tscheduler_pids
 } | tee -a "$SUMMARY_TXT"
 
 record_service_baseline
+
+if ! stability_run_preflight COMPOSE "$PROJECT" "$ENV_FILE" "$REDIS_PASSWORD" "$PULSE_DRIVER" | tee -a "$SUMMARY_TXT"; then
+  {
+    echo "verdict=PREFLIGHT_FAIL"
+    echo "exit_code=${STABILITY_STATUS_FAIL}"
+    echo "preflight_only=${PREFLIGHT_ONLY}"
+  } | tee -a "$SUMMARY_TXT" "$FINAL_TXT"
+  exit "$STABILITY_STATUS_FAIL"
+fi
+
+if [ "$PREFLIGHT_ONLY" -eq 1 ]; then
+  {
+    echo "verdict=PREFLIGHT_OK"
+    echo "exit_code=${STABILITY_STATUS_PASS}"
+    echo "preflight_only=1"
+  } | tee "$FINAL_TXT" >>"$SUMMARY_TXT"
+  exit "$STABILITY_STATUS_PASS"
+fi
+
 EVENT_MONITOR_PID="$(stability_event_monitor_start "$PROJECT" "$EVENTS_JSONL")"
 
 queue_cid_start="${INITIAL_CIDS[queue]:-}"
@@ -178,7 +225,7 @@ fi
 end_epoch=$(( $(date +%s) + DURATION_MIN * 60 ))
 
 collect_sample() {
-  local ts cid mem cpu pids threads sw sr pw pulse_n unhealthy host_mem oom_d coll_err sched_health q_hb
+  local ts cid mem cpu pids threads sw sr pw pulse_n unhealthy host_mem oom_d coll_err coll_fields sched_health q_hb
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   coll_err=0
 
@@ -186,7 +233,7 @@ collect_sample() {
   if [ -z "$cid" ]; then
     fail_reasons+=("scheduler container ausente em ${ts}")
     coll_err=1
-    echo -e "${ts}\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t1\tNA\tNA\t0\tNA" >>"$REPORT"
+    echo -e "${ts}\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\t1\tscheduler_absent\tNA\tNA\t0\tNA" >>"$REPORT"
     collection_errors=$((collection_errors + 1))
     samples=$((samples + 1))
     return
@@ -206,8 +253,9 @@ collect_sample() {
   pw="$(stability_count_artisan "$cid" 'pulse:work')"
   pulse_n="$(stability_pulse_container_count "$PROJECT")"
   host_mem="$(stability_host_mem_snapshot)"
-  q_hb="$(stability_queue_heartbeat_ts "$redis_cid" "$REDIS_PASSWORD")"
+  q_hb="$(stability_queue_heartbeat_ts "$redis_cid" "$REDIS_PASSWORD" "$ENV_FILE")"
 
+  coll_fields="$(stability_collection_error_fields "$mem" "$cpu" "$pids" "$threads" "$sw" "$sr" "$pw")"
   for v in mem cpu pids threads sw sr pw; do
     if [ "${!v}" = NA ]; then
       coll_err=1
@@ -249,10 +297,11 @@ with open(path, 'a', encoding='utf-8') as f:
 
   oom_d="$(stability_oom_delta "$initial_oom")"
 
-  echo -e "${ts}\t${cid}\t${mem}\t${cpu}\t${pids}\t${threads}\t${sw}\t${sr}\t${pw}\t${pulse_n}\t${unhealthy}\t${coll_err}\t${q_hb}\t${host_mem}\t0\t${oom_d}" >>"$REPORT"
+  echo -e "${ts}\t${cid}\t${mem}\t${cpu}\t${pids}\t${threads}\t${sw}\t${sr}\t${pw}\t${pulse_n}\t${unhealthy}\t${coll_err}\t${coll_fields}\t${q_hb}\t${host_mem}\t0\t${oom_d}" >>"$REPORT"
 
   if [ "$coll_err" -eq 1 ]; then
     collection_errors=$((collection_errors + 1))
+    echo "coleta_falha ts=${ts} fields=${coll_fields}" >>"$SUMMARY_TXT"
   else
     valid_samples=$((valid_samples + 1))
   fi

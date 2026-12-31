@@ -50,6 +50,16 @@ case "$SCENARIO" in
     printf 'php\0artisan\0schedule:work\0' >"$OUT/200/cmdline"
     printf 'Threads:\t1\n' >"$OUT/200/status"
     ;;
+  work-plus-heartbeat-no-exe)
+    _link_php 200
+    printf 'php\n' >"$OUT/200/comm"
+    printf 'php\0artisan\0schedule:work\0' >"$OUT/200/cmdline"
+    printf 'Threads:\t1\n' >"$OUT/200/status"
+    mkdir -p "$OUT/150"
+    printf 'php\n' >"$OUT/150/comm"
+    printf 'php\0artisan\0nexshape:worker-heartbeat\0scheduler\0' >"$OUT/150/cmdline"
+    printf 'Threads:\t1\n' >"$OUT/150/status"
+    ;;
   *)
     echo "cenário desconhecido: $SCENARIO" >&2
     exit 1

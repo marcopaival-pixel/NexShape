@@ -219,7 +219,10 @@ def classify_queue_restart(
     hb_ok = True
     if heartbeat_gap_sec is not None:
         hb_limit = max(120, max_recovery_sec)
-        if heartbeat_gap_sec > hb_limit:
+        if heartbeat_gap_sec >= 9999:
+            hb_ok = False
+            reasons.append("lacuna de heartbeat não mensurável (evidência de coleta)")
+        elif heartbeat_gap_sec > hb_limit:
             hb_ok = False
 
     if run_ok and hb_ok and episode.exit_code in (0,):
@@ -354,18 +357,32 @@ def analyze_stability(
             except (TypeError, ValueError):
                 sample_rows.append((sample_ts, None))
     sample_rows.sort(key=lambda x: x[0])
+    valid_hb_rows = [r for r in sample_rows if r[1] is not None]
+    heartbeat_collection_reliable = len(valid_hb_rows) >= 2
+    if episodes and sample_rows and not valid_hb_rows:
+        res.evidence_complete = False
+        res.notes.append("nenhum heartbeat Redis válido na coleta")
     for ep in episodes:
         if ep.die_ts <= 0:
             continue
         before = [r for r in sample_rows if r[0] < ep.die_ts and r[1] is not None]
-        after = [r for r in sample_rows if ep.start_ts and r[0] > ep.start_ts and r[1] is not None]
-        if before and after:
-            redis_gap = after[0][1] - before[-1][1]
-            sample_gap = after[0][0] - before[-1][0]
+        after_valid = [r for r in sample_rows if ep.start_ts and r[0] > ep.start_ts and r[1] is not None]
+        after_any = [r for r in sample_rows if ep.start_ts and r[0] > ep.start_ts]
+        if before and after_valid:
+            redis_gap = after_valid[0][1] - before[-1][1]
+            sample_gap = after_valid[0][0] - before[-1][0]
             hb_gaps.append(min(redis_gap, sample_gap) if redis_gap >= 0 else sample_gap)
-        missing_after = [r for r in sample_rows if ep.start_ts and r[0] > ep.start_ts and r[1] is None]
-        if missing_after:
-            hb_gaps.append(9999.0)
+        elif before and after_any and heartbeat_collection_reliable:
+            wall_gap = after_any[0][0] - before[-1][0]
+            hb_gaps.append(wall_gap)
+            res.notes.append(
+                "heartbeat pós-reinício sem timestamp Redis; usado intervalo entre amostras"
+            )
+        elif before and after_any and not heartbeat_collection_reliable:
+            res.evidence_complete = False
+            res.notes.append(
+                "heartbeat indisponível na coleta — gap não confundido com indisponibilidade do queue"
+            )
 
     if hb_gaps:
         res.queue_heartbeat_gap_seconds = max(hb_gaps)

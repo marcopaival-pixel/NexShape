@@ -91,12 +91,19 @@ miss_rc=$?
 set -e
 [ "$out" = "ERR" ] || fail "missing-exe esperado ERR, obteve '${out}' (rc=${miss_rc})"
 
+bash "$SCEN" "$tmpdir/noise" work-plus-heartbeat-no-exe
+[ "$(proc_count "$tmpdir/noise" schedule:work)" = "1" ] || fail "heartbeat sem exe não deve invalidar schedule:work"
+
 threads=$(STABILITY_PROC_ROOT="$FIX" sh "${ROOT}/docker/staging/stability-thread-count.sh" | tr -d '[:space:]')
 [ "$threads" = "7" ] || fail "threads esperado 7, obteve $threads"
 
 # Validar com /bin/sh explicitamente (CI usa dash)
 n_dash=$(STABILITY_PROC_ROOT="$FIX" dash "$COUNT_SH" schedule:work | tr -d '[:space:]')
 [ "$n_dash" = "2" ] || fail "dash schedule:work esperado 2, obteve $n_dash"
+echo "==> redis prefix laravel"
+pfx="$(stability_laravel_redis_prefix "${ROOT}/docker/env.staging.example")"
+[ -n "$pfx" ] || fail "prefix vazio"
+echo "prefix=${pfx}"
 echo OK proc
 
 echo "==> dedupe fail reasons"
