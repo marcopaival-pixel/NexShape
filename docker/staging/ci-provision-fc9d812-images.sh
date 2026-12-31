@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Provisiona tags locais fc9d812/c197221 no runner CI (build a partir do commit fonte ou pull GHCR).
 # NÃO equivale automaticamente aos digests homologados na VPS — regista digests deste build/pull.
+# CI: commit fonte NEXSHAPE_FC9D812_COMMIT (allowlist VPS).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
