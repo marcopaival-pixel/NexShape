@@ -1,15 +1,28 @@
-﻿{
+{
   "name": "nexshape-staging-1",
   "networks": {
     "nexshape-staging": {
       "name": "nexshape-staging-1-net",
       "driver": "bridge",
-      "internal": true,
-      "ipam": {}
+      "ipam": {},
+      "internal": true
     }
   },
   "services": {
     "mysql": {
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 1.5,
+            "memory": "3221225472",
+            "pids": 512
+          },
+          "reservations": {
+            "memory": "1073741824"
+          }
+        },
+        "placement": {}
+      },
       "restart": "unless-stopped",
       "command": [
         "--character-set-server=utf8mb4",
@@ -19,8 +32,8 @@
       "entrypoint": null,
       "environment": {
         "MYSQL_DATABASE": "nexshape_staging",
-        "MYSQL_PASSWORD": "CHANGE_ME_staging_db",
-        "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
+        "MYSQL_PASSWORD": "unit_test_db_secret_32chars_xx",
+        "MYSQL_ROOT_PASSWORD": "unit_test_root_secret_32c_xx",
         "MYSQL_USER": "nexshape_staging"
       },
       "image": "nexshape-production-mysql:c197221",
@@ -53,7 +66,7 @@
           "127.0.0.1",
           "-u",
           "root",
-          "-pCHANGE_ME_staging_root"
+          "-punit_test_root_secret_32c_xx"
         ],
         "timeout": "5s",
         "interval": "10s",
@@ -62,6 +75,19 @@
       }
     },
     "php": {
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 1.5,
+            "memory": "1610612736",
+            "pids": 256
+          },
+          "reservations": {
+            "memory": "536870912"
+          }
+        },
+        "placement": {}
+      },
       "restart": "unless-stopped",
       "command": null,
       "entrypoint": null,
@@ -72,21 +98,21 @@
         "APP_DEBUG": "false",
         "APP_ENV": "staging",
         "APP_FALLBACK_LOCALE": "pt_BR",
-        "APP_KEY": "",
+        "APP_KEY": "base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=",
         "APP_LOCALE": "pt_BR",
         "APP_NAME": "NexShape Staging 1",
         "APP_PUBLIC_URL": "http://127.0.0.1:18081",
         "APP_TIMEZONE": "America/Sao_Paulo",
         "APP_URL": "http://127.0.0.1:18081",
         "APP_VERSION": "staging-1",
-        "BACKUP_ARCHIVE_PASSWORD": "CHANGE_ME_staging_backup",
+        "BACKUP_ARCHIVE_PASSWORD": "unit_test_backup_secret_32_xx",
         "BACKUP_DISK": "local",
         "BROADCAST_CONNECTION": "reverb",
         "CACHE_STORE": "redis",
         "DB_CONNECTION": "mysql",
         "DB_DATABASE": "nexshape_staging",
         "DB_HOST": "mysql",
-        "DB_PASSWORD": "CHANGE_ME_staging_db",
+        "DB_PASSWORD": "unit_test_db_secret_32chars_xx",
         "DB_PORT": "3306",
         "DB_USERNAME": "nexshape_staging",
         "FILESYSTEM_DISK": "public",
@@ -96,29 +122,35 @@
         "LOG_CHANNEL": "stderr",
         "LOG_LEVEL": "debug",
         "MAIL_MAILER": "log",
+        "MASTER_USER_EMAIL": "master@academia.com",
+        "MASTER_USER_PASSWORD": "CHANGE_ME_master_bootstrap",
         "MP_ACCESS_TOKEN": "",
         "MP_WEBHOOK_SECRET": "",
-        "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
+        "MYSQL_ROOT_PASSWORD": "unit_test_root_secret_32c_xx",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-79e1914",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-0bfc4c0",
         "NEXSHAPE_PULL_POLICY": "never",
+        "NEXSHAPE_PULSE_WORKER_ENABLED": "false",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
-        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:4b72297",
+        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:0bfc4c0",
         "OMNI_WEBHOOK_SECRET": "",
         "OPENAI_API_KEY": "",
         "OPERATIONAL_ALERT_EMAIL": "",
         "OPTIMIZE_ON_START": "true",
         "PORTAL_CENTRAL_SSO_ENABLED": "false",
         "PORTAL_CENTRAL_SSO_SECRET_KEY": "",
+        "PULSE_ENABLED": "true",
+        "PULSE_INGEST_DRIVER": "storage",
+        "QA_SEED_USER_PASSWORD": "CHANGE_ME_qa_users",
         "QUEUE_CONNECTION": "redis",
         "REDIS_CLIENT": "phpredis",
         "REDIS_HOST": "redis",
-        "REDIS_PASSWORD": "CHANGE_ME_staging_redis",
+        "REDIS_PASSWORD": "unit_test_redis_secret_32c_xx",
         "REDIS_PORT": "6379",
         "REVERB_APP_ID": "staging-local",
         "REVERB_APP_KEY": "staging-reverb-key-change-me",
-        "REVERB_APP_SECRET": "staging-reverb-secret-change-me",
+        "REVERB_APP_SECRET": "unit_test_reverb_secret_value",
         "REVERB_CLIENT_HOST": "127.0.0.1",
         "REVERB_CLIENT_PORT": "18082",
         "REVERB_CLIENT_SCHEME": "http",
@@ -197,6 +229,19 @@
       }
     },
     "queue": {
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 1,
+            "memory": "805306368",
+            "pids": 128
+          },
+          "reservations": {
+            "memory": "201326592"
+          }
+        },
+        "placement": {}
+      },
       "restart": "unless-stopped",
       "command": [
         "php",
@@ -216,21 +261,21 @@
         "APP_DEBUG": "false",
         "APP_ENV": "staging",
         "APP_FALLBACK_LOCALE": "pt_BR",
-        "APP_KEY": "",
+        "APP_KEY": "base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=",
         "APP_LOCALE": "pt_BR",
         "APP_NAME": "NexShape Staging 1",
         "APP_PUBLIC_URL": "http://127.0.0.1:18081",
         "APP_TIMEZONE": "America/Sao_Paulo",
         "APP_URL": "http://127.0.0.1:18081",
         "APP_VERSION": "staging-1",
-        "BACKUP_ARCHIVE_PASSWORD": "CHANGE_ME_staging_backup",
+        "BACKUP_ARCHIVE_PASSWORD": "unit_test_backup_secret_32_xx",
         "BACKUP_DISK": "local",
         "BROADCAST_CONNECTION": "reverb",
         "CACHE_STORE": "redis",
         "DB_CONNECTION": "mysql",
         "DB_DATABASE": "nexshape_staging",
         "DB_HOST": "mysql",
-        "DB_PASSWORD": "CHANGE_ME_staging_db",
+        "DB_PASSWORD": "unit_test_db_secret_32chars_xx",
         "DB_PORT": "3306",
         "DB_USERNAME": "nexshape_staging",
         "FILESYSTEM_DISK": "public",
@@ -240,29 +285,35 @@
         "LOG_CHANNEL": "stderr",
         "LOG_LEVEL": "debug",
         "MAIL_MAILER": "log",
+        "MASTER_USER_EMAIL": "master@academia.com",
+        "MASTER_USER_PASSWORD": "CHANGE_ME_master_bootstrap",
         "MP_ACCESS_TOKEN": "",
         "MP_WEBHOOK_SECRET": "",
-        "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
+        "MYSQL_ROOT_PASSWORD": "unit_test_root_secret_32c_xx",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-79e1914",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-0bfc4c0",
         "NEXSHAPE_PULL_POLICY": "never",
+        "NEXSHAPE_PULSE_WORKER_ENABLED": "false",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
-        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:4b72297",
+        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:0bfc4c0",
         "OMNI_WEBHOOK_SECRET": "",
         "OPENAI_API_KEY": "",
         "OPERATIONAL_ALERT_EMAIL": "",
         "OPTIMIZE_ON_START": "false",
         "PORTAL_CENTRAL_SSO_ENABLED": "false",
         "PORTAL_CENTRAL_SSO_SECRET_KEY": "",
+        "PULSE_ENABLED": "true",
+        "PULSE_INGEST_DRIVER": "storage",
+        "QA_SEED_USER_PASSWORD": "CHANGE_ME_qa_users",
         "QUEUE_CONNECTION": "redis",
         "REDIS_CLIENT": "phpredis",
         "REDIS_HOST": "redis",
-        "REDIS_PASSWORD": "CHANGE_ME_staging_redis",
+        "REDIS_PASSWORD": "unit_test_redis_secret_32c_xx",
         "REDIS_PORT": "6379",
         "REVERB_APP_ID": "staging-local",
         "REVERB_APP_KEY": "staging-reverb-key-change-me",
-        "REVERB_APP_SECRET": "staging-reverb-secret-change-me",
+        "REVERB_APP_SECRET": "unit_test_reverb_secret_value",
         "REVERB_CLIENT_HOST": "127.0.0.1",
         "REVERB_CLIENT_PORT": "18082",
         "REVERB_CLIENT_SCHEME": "http",
@@ -290,6 +341,7 @@
         "WHATSAPP_DRIVER": "none"
       },
       "image": "nexshape-production-php:alpine-79e1914",
+      "init": true,
       "logging": {
         "driver": "json-file",
         "options": {
@@ -334,17 +386,30 @@
       }
     },
     "redis": {
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 0.5,
+            "memory": "536870912",
+            "pids": 256
+          },
+          "reservations": {
+            "memory": "134217728"
+          }
+        },
+        "placement": {}
+      },
       "restart": "unless-stopped",
       "command": [
         "redis-server",
         "--appendonly",
         "yes",
         "--requirepass",
-        "CHANGE_ME_staging_redis"
+        "unit_test_redis_secret_32c_xx"
       ],
       "entrypoint": null,
       "environment": {
-        "REDIS_PASSWORD": "CHANGE_ME_staging_redis"
+        "REDIS_PASSWORD": "unit_test_redis_secret_32c_xx"
       },
       "image": "nexshape-production-redis:c197221",
       "logging": {
@@ -378,6 +443,19 @@
       }
     },
     "reverb": {
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 0.5,
+            "memory": "536870912",
+            "pids": 64
+          },
+          "reservations": {
+            "memory": "134217728"
+          }
+        },
+        "placement": {}
+      },
       "restart": "unless-stopped",
       "command": [
         "php",
@@ -394,21 +472,21 @@
         "APP_DEBUG": "false",
         "APP_ENV": "staging",
         "APP_FALLBACK_LOCALE": "pt_BR",
-        "APP_KEY": "",
+        "APP_KEY": "base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=",
         "APP_LOCALE": "pt_BR",
         "APP_NAME": "NexShape Staging 1",
         "APP_PUBLIC_URL": "http://127.0.0.1:18081",
         "APP_TIMEZONE": "America/Sao_Paulo",
         "APP_URL": "http://127.0.0.1:18081",
         "APP_VERSION": "staging-1",
-        "BACKUP_ARCHIVE_PASSWORD": "CHANGE_ME_staging_backup",
+        "BACKUP_ARCHIVE_PASSWORD": "unit_test_backup_secret_32_xx",
         "BACKUP_DISK": "local",
         "BROADCAST_CONNECTION": "reverb",
         "CACHE_STORE": "redis",
         "DB_CONNECTION": "mysql",
         "DB_DATABASE": "nexshape_staging",
         "DB_HOST": "mysql",
-        "DB_PASSWORD": "CHANGE_ME_staging_db",
+        "DB_PASSWORD": "unit_test_db_secret_32chars_xx",
         "DB_PORT": "3306",
         "DB_USERNAME": "nexshape_staging",
         "FILESYSTEM_DISK": "public",
@@ -418,29 +496,35 @@
         "LOG_CHANNEL": "stderr",
         "LOG_LEVEL": "debug",
         "MAIL_MAILER": "log",
+        "MASTER_USER_EMAIL": "master@academia.com",
+        "MASTER_USER_PASSWORD": "CHANGE_ME_master_bootstrap",
         "MP_ACCESS_TOKEN": "",
         "MP_WEBHOOK_SECRET": "",
-        "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
+        "MYSQL_ROOT_PASSWORD": "unit_test_root_secret_32c_xx",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-79e1914",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-0bfc4c0",
         "NEXSHAPE_PULL_POLICY": "never",
+        "NEXSHAPE_PULSE_WORKER_ENABLED": "false",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
-        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:4b72297",
+        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:0bfc4c0",
         "OMNI_WEBHOOK_SECRET": "",
         "OPENAI_API_KEY": "",
         "OPERATIONAL_ALERT_EMAIL": "",
         "OPTIMIZE_ON_START": "false",
         "PORTAL_CENTRAL_SSO_ENABLED": "false",
         "PORTAL_CENTRAL_SSO_SECRET_KEY": "",
+        "PULSE_ENABLED": "true",
+        "PULSE_INGEST_DRIVER": "storage",
+        "QA_SEED_USER_PASSWORD": "CHANGE_ME_qa_users",
         "QUEUE_CONNECTION": "redis",
         "REDIS_CLIENT": "phpredis",
         "REDIS_HOST": "redis",
-        "REDIS_PASSWORD": "CHANGE_ME_staging_redis",
+        "REDIS_PASSWORD": "unit_test_redis_secret_32c_xx",
         "REDIS_PORT": "6379",
         "REVERB_APP_ID": "staging-local",
         "REVERB_APP_KEY": "staging-reverb-key-change-me",
-        "REVERB_APP_SECRET": "staging-reverb-secret-change-me",
+        "REVERB_APP_SECRET": "unit_test_reverb_secret_value",
         "REVERB_CLIENT_HOST": "127.0.0.1",
         "REVERB_CLIENT_PORT": "18082",
         "REVERB_CLIENT_SCHEME": "http",
@@ -468,6 +552,7 @@
         "WHATSAPP_DRIVER": "none"
       },
       "image": "nexshape-production-php:alpine-79e1914",
+      "init": true,
       "logging": {
         "driver": "json-file",
         "options": {
@@ -525,6 +610,19 @@
       ]
     },
     "scheduler": {
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 0.5,
+            "memory": "536870912",
+            "pids": 64
+          },
+          "reservations": {
+            "memory": "134217728"
+          }
+        },
+        "placement": {}
+      },
       "restart": "unless-stopped",
       "command": [
         "php",
@@ -539,21 +637,21 @@
         "APP_DEBUG": "false",
         "APP_ENV": "staging",
         "APP_FALLBACK_LOCALE": "pt_BR",
-        "APP_KEY": "",
+        "APP_KEY": "base64:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=",
         "APP_LOCALE": "pt_BR",
         "APP_NAME": "NexShape Staging 1",
         "APP_PUBLIC_URL": "http://127.0.0.1:18081",
         "APP_TIMEZONE": "America/Sao_Paulo",
         "APP_URL": "http://127.0.0.1:18081",
         "APP_VERSION": "staging-1",
-        "BACKUP_ARCHIVE_PASSWORD": "CHANGE_ME_staging_backup",
+        "BACKUP_ARCHIVE_PASSWORD": "unit_test_backup_secret_32_xx",
         "BACKUP_DISK": "local",
         "BROADCAST_CONNECTION": "reverb",
         "CACHE_STORE": "redis",
         "DB_CONNECTION": "mysql",
         "DB_DATABASE": "nexshape_staging",
         "DB_HOST": "mysql",
-        "DB_PASSWORD": "CHANGE_ME_staging_db",
+        "DB_PASSWORD": "unit_test_db_secret_32chars_xx",
         "DB_PORT": "3306",
         "DB_USERNAME": "nexshape_staging",
         "FILESYSTEM_DISK": "public",
@@ -563,29 +661,35 @@
         "LOG_CHANNEL": "stderr",
         "LOG_LEVEL": "debug",
         "MAIL_MAILER": "log",
+        "MASTER_USER_EMAIL": "master@academia.com",
+        "MASTER_USER_PASSWORD": "CHANGE_ME_master_bootstrap",
         "MP_ACCESS_TOKEN": "",
         "MP_WEBHOOK_SECRET": "",
-        "MYSQL_ROOT_PASSWORD": "CHANGE_ME_staging_root",
+        "MYSQL_ROOT_PASSWORD": "unit_test_root_secret_32c_xx",
         "NEXSHAPE_BUILD_VERSION": "staging-1",
         "NEXSHAPE_MYSQL_IMAGE": "nexshape-production-mysql:c197221",
-        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-79e1914",
+        "NEXSHAPE_PHP_IMAGE": "nexshape-production-php:alpine-0bfc4c0",
         "NEXSHAPE_PULL_POLICY": "never",
+        "NEXSHAPE_PULSE_WORKER_ENABLED": "false",
         "NEXSHAPE_REDIS_IMAGE": "nexshape-production-redis:c197221",
-        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:4b72297",
+        "NEXSHAPE_WEB_IMAGE": "nexshape-production-web:0bfc4c0",
         "OMNI_WEBHOOK_SECRET": "",
         "OPENAI_API_KEY": "",
         "OPERATIONAL_ALERT_EMAIL": "",
         "OPTIMIZE_ON_START": "false",
         "PORTAL_CENTRAL_SSO_ENABLED": "false",
         "PORTAL_CENTRAL_SSO_SECRET_KEY": "",
+        "PULSE_ENABLED": "true",
+        "PULSE_INGEST_DRIVER": "storage",
+        "QA_SEED_USER_PASSWORD": "CHANGE_ME_qa_users",
         "QUEUE_CONNECTION": "redis",
         "REDIS_CLIENT": "phpredis",
         "REDIS_HOST": "redis",
-        "REDIS_PASSWORD": "CHANGE_ME_staging_redis",
+        "REDIS_PASSWORD": "unit_test_redis_secret_32c_xx",
         "REDIS_PORT": "6379",
         "REVERB_APP_ID": "staging-local",
         "REVERB_APP_KEY": "staging-reverb-key-change-me",
-        "REVERB_APP_SECRET": "staging-reverb-secret-change-me",
+        "REVERB_APP_SECRET": "unit_test_reverb_secret_value",
         "REVERB_CLIENT_HOST": "127.0.0.1",
         "REVERB_CLIENT_PORT": "18082",
         "REVERB_CLIENT_SCHEME": "http",
@@ -613,6 +717,7 @@
         "WHATSAPP_DRIVER": "none"
       },
       "image": "nexshape-production-php:alpine-79e1914",
+      "init": true,
       "logging": {
         "driver": "json-file",
         "options": {
@@ -657,6 +762,19 @@
       }
     },
     "web": {
+      "deploy": {
+        "resources": {
+          "limits": {
+            "cpus": 0.5,
+            "memory": "268435456",
+            "pids": 128
+          },
+          "reservations": {
+            "memory": "67108864"
+          }
+        },
+        "placement": {}
+      },
       "restart": "unless-stopped",
       "command": null,
       "entrypoint": null,
@@ -691,7 +809,7 @@
       "healthcheck": {
         "test": [
           "CMD-SHELL",
-          "wget -qO- http://127.0.0.1/up \u003e/dev/null 2\u003e\u00261 || exit 1"
+          "wget -qO- http://127.0.0.1/up >/dev/null 2>&1 || exit 1"
         ],
         "timeout": "5s",
         "interval": "30s",
@@ -721,6 +839,118 @@
     },
     "nexshape-staging-storage": {
       "name": "nexshape-staging-1-storage"
+    }
+  },
+  "x-nexshape-resources-mysql": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "1.5",
+          "memory": "3072M",
+          "pids": "512"
+        },
+        "reservations": {
+          "memory": "1024M"
+        }
+      }
+    }
+  },
+  "x-nexshape-resources-php": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "1.5",
+          "memory": "1536M",
+          "pids": "256"
+        },
+        "reservations": {
+          "memory": "512M"
+        }
+      }
+    }
+  },
+  "x-nexshape-resources-pulse": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "0.25",
+          "memory": "256M",
+          "pids": "32"
+        },
+        "reservations": {
+          "memory": "64M"
+        }
+      }
+    }
+  },
+  "x-nexshape-resources-queue": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "1.0",
+          "memory": "768M",
+          "pids": "128"
+        },
+        "reservations": {
+          "memory": "192M"
+        }
+      }
+    }
+  },
+  "x-nexshape-resources-redis": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "0.5",
+          "memory": "512M",
+          "pids": "256"
+        },
+        "reservations": {
+          "memory": "128M"
+        }
+      }
+    }
+  },
+  "x-nexshape-resources-reverb": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "0.5",
+          "memory": "512M",
+          "pids": "64"
+        },
+        "reservations": {
+          "memory": "128M"
+        }
+      }
+    }
+  },
+  "x-nexshape-resources-scheduler": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "0.5",
+          "memory": "512M",
+          "pids": "64"
+        },
+        "reservations": {
+          "memory": "128M"
+        }
+      }
+    }
+  },
+  "x-nexshape-resources-web": {
+    "deploy": {
+      "resources": {
+        "limits": {
+          "cpus": "0.5",
+          "memory": "256M",
+          "pids": "128"
+        },
+        "reservations": {
+          "memory": "64M"
+        }
+      }
     }
   },
   "x-staging-logging": {
