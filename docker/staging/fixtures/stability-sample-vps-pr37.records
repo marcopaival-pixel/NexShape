@@ -1,0 +1,10 @@
+mem=63
+cpu=0.11
+pids=6
+threads=6
+schedule_work=1
+schedule_run=0
+pulse_work=0
+pulse_containers=0
+queue_heartbeat_ts=1798721117
+host_mem=avail_kib=5978756 swap_free_kib=3842596
