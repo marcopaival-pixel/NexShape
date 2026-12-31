@@ -1,7 +1,8 @@
 #!/bin/sh
 # Conta processos PHP artisan (argv via /proc). Uso: stability-count-artisan.sh <command>
 # STABILITY_PROC_ROOT para fixtures de teste (default /proc).
-# Saída: contagem ou ERR se /proc não puder ser lido de forma confiável.
+# cmdline NUL → linhas com tr (compatível dash, BusyBox sh, Alpine/musl).
+# Saída: contagem ou ERR se leitura obrigatória falhar.
 set -eu
 
 needle="${1:?command}"
@@ -12,19 +13,71 @@ if [ ! -d "$PROC_ROOT" ]; then
   exit 1
 fi
 
-count=0
-errors=0
-procs_checked=0
-
 argv0_is_php() {
   case "$1" in
     php) return 0 ;;
     */php) return 0 ;;
     */php[0-9]*) return 0 ;;
     */php[0-9][0-9]*) return 0 ;;
-    *) return 1 ;;
   esac
+  _b="${1##*/}"
+  case "$_b" in
+    php|php[0-9]*) return 0 ;;
+  esac
+  return 1
 }
+
+token_is_artisan() {
+  case "$1" in
+    artisan) return 0 ;;
+    */artisan) return 0 ;;
+  esac
+  [ "${1##*/}" = "artisan" ]
+}
+
+stability_exe_is_php() {
+  _link=""
+  _link="$(readlink "$1" 2>/dev/null)" || return 1
+  case "$_link" in
+    *php*) return 0 ;;
+  esac
+  case "${_link##*/}" in
+    php|php[0-9]*) return 0 ;;
+  esac
+  return 1
+}
+
+cmdline_matches_needle() {
+  _cmdf="$1"
+  _needle="$2"
+  _idx=0
+  _art=0
+  _arg=""
+
+  while IFS= read -r _arg || [ -n "$_arg" ]; do
+    _idx=$((_idx + 1))
+    if [ "$_idx" -eq 1 ]; then
+      if ! argv0_is_php "$_arg"; then
+        return 1
+      fi
+    fi
+    if [ "$_art" -eq 1 ] && [ "$_arg" = "$_needle" ]; then
+      return 0
+    fi
+    if token_is_artisan "$_arg"; then
+      _art=1
+    else
+      _art=0
+    fi
+  done <<EOF
+$(tr '\0' '\n' <"$_cmdf")
+EOF
+  return 1
+}
+
+count=0
+errors=0
+procs_checked=0
 
 for entry in "$PROC_ROOT"/*; do
   case "$entry" in
@@ -33,7 +86,7 @@ for entry in "$PROC_ROOT"/*; do
   esac
   procs_checked=$((procs_checked + 1))
 
-  if [ ! -r "$entry/comm" ] || [ ! -r "$entry/cmdline" ]; then
+  if [ ! -r "$entry/comm" ]; then
     errors=$((errors + 1))
     continue
   fi
@@ -42,36 +95,27 @@ for entry in "$PROC_ROOT"/*; do
     errors=$((errors + 1))
     continue
   }
-  [ "$comm" = "php" ] || continue
 
-  exe_link=$(readlink "$entry/exe" 2>/dev/null) || continue
-  case "$exe_link" in *php*) ;; *) continue ;; esac
+  if [ "$comm" != "php" ]; then
+    continue
+  fi
 
-  matched=0
-  art=0
-  idx=0
-  while IFS= read -r -d '' arg; do
-    idx=$((idx + 1))
-    if [ "$idx" -eq 1 ]; then
-      if ! argv0_is_php "$arg"; then
-        break
-      fi
-    fi
-    if [ "$art" -eq 1 ] && [ "$arg" = "$needle" ]; then
-      matched=1
-      break
-    fi
-    if [ "$arg" = "artisan" ]; then
-      art=1
-    else
-      art=0
-    fi
-  done <"$entry/cmdline" 2>/dev/null || {
+  if [ ! -r "$entry/cmdline" ]; then
     errors=$((errors + 1))
     continue
-  }
+  fi
 
-  if [ "$matched" -eq 1 ]; then
+  if [ ! -e "$entry/exe" ]; then
+    errors=$((errors + 1))
+    continue
+  fi
+
+  if ! stability_exe_is_php "$entry/exe"; then
+    errors=$((errors + 1))
+    continue
+  fi
+
+  if cmdline_matches_needle "$entry/cmdline" "$needle"; then
     count=$((count + 1))
   fi
 done
