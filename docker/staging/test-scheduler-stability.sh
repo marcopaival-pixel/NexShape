@@ -76,7 +76,10 @@ export STAGING_REPO_ROOT="$REPO_ROOT"
 # shellcheck source=docker/staging/staging-guards.sh
 . "${REPO_ROOT}/docker/staging/staging-guards.sh"
 PROJECT_NAME="$PROJECT"
+STAGING_COMPOSE_PROJECT_NAME="$PROJECT"
 staging_admin_entry_init
+STAGING_COMPOSE_PROJECT_NAME="$PROJECT"
+PROJECT_NAME="$PROJECT"
 export ENV_FILE
 staging_admin_build_compose_cmd
 COMPOSE=( "${STAGING_COMPOSE_CMD[@]}" )
